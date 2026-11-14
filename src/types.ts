@@ -11,7 +11,7 @@ export type SyncAction = 'play' | 'pause' | 'seek' | 'timeupdate';
 
 export type ServerMessage =
   | { type: 'created'; room: string; names: string[] }
-  | { type: 'joined'; room: string; names: string[]; state: RoomState }
+  | { type: 'joined'; room: string; names: string[]; state: RoomState; isAdmin?: boolean }
   | { type: 'error'; message: string }
   | { type: 'peers'; names: string[] }
   | { type: 'chat'; name: string; text: string }
@@ -21,6 +21,7 @@ export type ServerMessage =
   | { type: 'host-left'; reason: string };
 
 export type ClientMessage =
+  | { type: 'admin-join'; room: string; ticket: string }
   | { type: 'create'; name: string }
   | { type: 'join'; room: string; name: string }
   | { type: 'chat'; text: string }
@@ -36,6 +37,7 @@ export interface ChatMessage {
 }
 
 export interface RoomSession {
+  isAdmin?: boolean;
   roomCode: string;
   isHost: boolean;
   myName: string;

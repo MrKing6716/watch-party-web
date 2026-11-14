@@ -161,7 +161,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
     >
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <Text style={styles.badge}>{isHost ? 'Хост' : 'Гость'}</Text>
+          <Text style={styles.badge}>{session.isAdmin ? 'Администратор' : isHost ? 'Хост' : 'Гость'}</Text>
           <Text style={styles.roomCode}>{roomCode}</Text>
           <TouchableOpacity onPress={handleCopyCode} style={styles.smallBtn}>
             <Text style={styles.smallBtnText}>Код</Text>
