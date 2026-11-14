@@ -1,0 +1,10 @@
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const built = spawnSync(process.execPath, [require.resolve('expo/bin/cli'), 'export', '--platform', 'web', '--output-dir', 'dist'], { stdio: 'inherit' });
+if (built.status !== 0) process.exit(built.status || 1);
+const indexPath = path.join('dist', 'index.html');
+let html = fs.readFileSync(indexPath, 'utf8').replace('<html lang="en">', '<html lang="ru">');
+html = html.replace(/<title>.*?<\/title>/, '<title>Смотрим вместе — кинотеатр с друзьями</title>');
+html = html.replace('</head>', '<meta name="description" content="Смотрите видео вместе с друзьями и общайтесь в чате. Создайте комнату и поделитесь ссылкой — без установки приложения."><meta name="theme-color" content="#0f1115"></head>');
+fs.writeFileSync(indexPath, html);

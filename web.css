@@ -1,0 +1,43 @@
+:root { color-scheme: dark; font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1115; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button, a, input { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: wait; opacity: .6; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #9eb9ff; outline-offset: 4px; }
+.lobby { overflow: auto; min-height: 100%; color: #f1f4fc; padding: 28px max(24px, calc((100vw - 1160px) / 2)); background: radial-gradient(ellipse at 78% 25%, #24345c55, transparent 60%), #0f1115; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 750; font-size: 18px; }
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: white; background: #5b8cff; }
+.web-badge { margin-left: auto; color: #a5aec1; border: 1px solid #303849; padding: 6px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+.lobby-grid { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 72px; min-height: calc(100dvh - 180px); padding: 54px 0; }
+.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #8eabef; font-weight: 700; margin: 0 0 20px; }
+.lobby h1 { font-size: clamp(34px, 4.7vw, 60px); line-height: 1.08; letter-spacing: -2px; margin: 0 0 22px; max-width: 580px; }
+.lobby h1 span { color: #86aaff; }
+.lead { color: #a6afc1; font-size: 17px; line-height: 1.65; max-width: 470px; margin-bottom: 34px; }
+.steps { list-style: none; padding: 0; display: grid; gap: 18px; margin: 0; }
+.steps li { display: flex; align-items: center; gap: 13px; font-size: 14px; color: #c8d0df; }
+.steps b { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #34415d; border-radius: 9px; color: #8eabef; font-size: 12px; }
+.entry-card { background: #171c27; border: 1px solid #2c3549; border-radius: 22px; padding: 30px; box-shadow: 0 24px 80px #0004; }
+.entry-card h2 { font-size: 22px; margin: 0 0 9px; letter-spacing: -.4px; }
+.entry-card p { color: #a6afc1; font-size: 13px; line-height: 1.6; }
+.entry-card label { display: block; font-size: 12px; color: #c1c9d9; margin: 23px 0 8px; }
+.entry-card input { display: block; width: 100%; min-width: 0; color: #f1f4fc; background: #10151f; border: 1px solid #364159; border-radius: 10px; padding: 14px; font-size: 15px; }
+.entry-card input::placeholder { color: #738099; }
+.primary-button, .secondary-button { display: block; width: 100%; border-radius: 10px; padding: 14px; font-size: 14px; font-weight: 700; margin-top: 15px; }
+.primary-button { background: #5b8cff; border: 1px solid #5b8cff; color: #fff; }
+.primary-button:hover { background: #709aff; }
+.secondary-button { background: #242e43; color: #dce6ff; border: 1px solid #3c4d70; }
+.entry-divider { border-top: 1px solid #30394b; margin: 26px 0 0; padding-top: 20px; }
+.entry-divider label { margin-top: 0; }
+.entry-status { color: #bdcefa !important; margin: 15px 0 0; }
+.entry-error { color: #ffb8b8 !important; background: #452831; padding: 10px 12px; border-radius: 8px; }
+.web-footnote { font-size: 12px; color: #7e8ba3; line-height: 1.7; max-width: 850px; padding-bottom: 20px; }
+.player-container { position: relative; height: 100%; width: 100%; background: #000; overflow: hidden; }
+.player-container video, .youtube-mount, .youtube-mount iframe { display: block; width: 100%; height: 100%; border: 0; }
+.player-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; background: #080d19e8; color: #dbe4fa; text-align: center; font-size: 14px; z-index: 2; }
+.player-message p { margin: 0; max-width: 480px; line-height: 1.5; }
+.player-message a { color: #a7c2ff; }
+.player-action { border: 0; border-radius: 9px; background: #5b8cff; padding: 11px 18px; color: #fff; font-weight: 700; }
+@media (max-width: 760px) { .lobby { padding: 20px; } .lobby-grid { grid-template-columns: 1fr; gap: 30px; padding: 36px 0 28px; min-height: 0; } .lobby h1 { letter-spacing: -1px; margin-bottom: 14px; } .lead { font-size: 15px; margin-bottom: 20px; } .steps { gap: 10px; } .entry-card { padding: 24px; } .web-badge { font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

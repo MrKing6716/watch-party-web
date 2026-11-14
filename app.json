@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Смотрим вместе",
+    "slug": "watch-party-web",
+    "version": "1.0.1",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
