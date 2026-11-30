@@ -1,13 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import { t, useLang } from '../i18n';
 
-const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+const DirectVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
   useLang();
-  const element = useRef<HTMLVideoElement>(null);
+  const element = useRef(null);
   const callback = useRef(onHostEvent); callback.current = onHostEvent;
-  const latest = useRef<{ time: number; playing: boolean; receivedAt: number } | null>(null);
+  const latest = useRef(null);
   const lastBroadcast = useRef(0);
   const [needsClick, setNeedsClick] = useState(false);
   const [error, setError] = useState('');
@@ -18,16 +17,16 @@ const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, i
     if (!video || !state || video.readyState < 1) return;
     const target = state.time + (state.playing ? Math.max(0, Date.now() - state.receivedAt) / 1000 : 0);
     if (Number.isFinite(target) && Math.abs(video.currentTime - target) > 1.2) {
-      try { video.currentTime = Number.isFinite(video.duration) ? Math.min(target, video.duration) : target; } catch { /* A live stream may not have a seekable range yet. */ }
+      try { video.currentTime = Number.isFinite(video.duration) ? Math.min(target, video.duration) : target; } catch { }
     }
     if (state.playing) play(); else { video.pause(); setNeedsClick(false); }
   };
   useImperativeHandle(ref, () => ({ applySync(_action, time, playing) { if (!Number.isFinite(time) || time < 0) return; latest.current = { time, playing, receivedAt: Date.now() }; apply(); } }));
 
   useEffect(() => {
-    const video = element.current!;
+    const video = element.current;
     setError(''); setNeedsClick(false);
-    let hls: Hls | undefined;
+    let hls;
     const isHls = /\.m3u8$/i.test(new URL(url).pathname);
     if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
       hls = new Hls(); hls.loadSource(url); hls.attachMedia(video);
@@ -36,7 +35,7 @@ const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, i
     return () => { hls?.destroy(); video.pause(); video.removeAttribute('src'); video.load(); };
   }, [url, attempt]);
 
-  function broadcast(action: 'play' | 'pause' | 'seek' | 'timeupdate') {
+  function broadcast(action) {
     const video = element.current;
     if (!isHost || !video || !Number.isFinite(video.currentTime)) return;
     if (action === 'timeupdate' && Date.now() - lastBroadcast.current < 2000) return;

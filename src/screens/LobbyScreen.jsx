@@ -12,15 +12,10 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RelayClient } from '../net/RelayClient';
-import type { RoomSession } from '../types';
 
 const NAME_KEY = 'wp:name';
 
-interface Props {
-  onEnter: (relay: RelayClient, session: RoomSession) => void;
-}
-
-export default function LobbyScreen({ onEnter }: Props) {
+export default function LobbyScreen({ onEnter }) {
   const [name, setName] = useState('');
   const [roomCode, setRoomCode] = useState('');
   const [busy, setBusy] = useState(false);

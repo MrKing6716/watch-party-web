@@ -1,33 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { RelayClient } from '../net/RelayClient';
-import type { RoomSession } from '../types';
 import { errorText, t, useLang } from '../i18n';
 import LanguageSwitcher from '../LanguageSwitcher.web';
 
-interface Props { onEnter: (relay: RelayClient, session: RoomSession) => void }
-export default function LobbyScreen({ onEnter }: Props) {
+export default function LobbyScreen({ onEnter }) {
   useLang();
   const [name, setName] = useState(() => { try { return localStorage.getItem('wp:name') || ''; } catch { return ''; } });
   const [roomCode, setRoomCode] = useState(() => new URLSearchParams(location.search).get('room')?.slice(0, 8).toUpperCase() || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const pending = useRef<RelayClient | null>(null);
+  const pending = useRef(null);
   const disposed = useRef(false);
   useEffect(() => { disposed.current = false; return () => { disposed.current = true; pending.current?.close(); }; }, []);
 
-  async function enter(join: boolean) {
+  async function enter(join) {
     if (busy) return;
     const code = roomCode.trim().toUpperCase();
     if (join && !/^[A-Z0-9]{4,8}$/.test(code)) { setError(t('lobby.errCode')); return; }
     const finalName = name.trim() || (join ? t('role.guest') : t('role.host'));
     setError(''); setBusy(true);
-    try { localStorage.setItem('wp:name', finalName); } catch { /* Optional persistence. */ }
+    try { localStorage.setItem('wp:name', finalName); } catch { }
     const relay = new RelayClient();
     pending.current = relay;
     try {
       await relay.connect();
       if (disposed.current) { relay.close(); return; }
-      const session = await new Promise<RoomSession>((resolve, reject) => {
+      const session = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => { unsubscribe(); reject(new Error(t('lobby.errTimeout'))); }, 12000);
         const unsubscribe = relay.onMessage((message) => {
           if (message.type === 'created' || message.type === 'joined') {

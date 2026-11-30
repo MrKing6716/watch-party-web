@@ -1,30 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { RelayClient } from '../net/RelayClient';
-import type { ChatMessage, RoomSession, RoomState, SyncAction, VideoKind } from '../types';
 import { detectVideoKind, normalizeVideoUrl } from '../utils/detectVideoKind';
 import VideoStage from '../video/VideoStage';
-import type { VideoStageHandle } from '../video/types';
 import { errorText, t, useLang } from '../i18n';
 import LanguageSwitcher from '../LanguageSwitcher.web';
-
-interface Props {
-  relay: RelayClient;
-  session: RoomSession;
-  onLeave: () => void;
-}
 
 let msgCounter = 0;
 function nextId() {
@@ -32,27 +12,27 @@ function nextId() {
   return String(msgCounter) + '-' + Date.now();
 }
 
-const KIND_LABELS = { direct: 'kind.direct', youtube: 'kind.youtube', other: 'kind.other' } as const;
+const KIND_LABELS = { direct: 'kind.direct', youtube: 'kind.youtube', other: 'kind.other' };
 
-export default function RoomScreen({ relay, session, onLeave }: Props) {
+export default function RoomScreen({ relay, session, onLeave }) {
   useLang();
   const { width } = useWindowDimensions();
   const wideLayout = Platform.OS === 'web' && width >= 900;
   const { roomCode, isHost, myName } = session;
-  const [names, setNames] = useState<string[]>(session.initialNames);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [roomState, setRoomState] = useState<RoomState>(session.initialState);
+  const [names, setNames] = useState(session.initialNames);
+  const [messages, setMessages] = useState([]);
+  const [roomState, setRoomState] = useState(session.initialState);
   const [playerRevision, setPlayerRevision] = useState(0);
   const [urlInput, setUrlInput] = useState('');
-  const [kindOverride, setKindOverride] = useState<VideoKind | null>(null);
+  const [kindOverride, setKindOverride] = useState(null);
   const [chatInput, setChatInput] = useState('');
   const [ended, setEnded] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const videoStageRef = useRef<VideoStageHandle>(null);
-  const listRef = useRef<FlatList<ChatMessage>>(null);
+  const videoStageRef = useRef(null);
+  const listRef = useRef(null);
 
-  const appendMessage = useCallback((msg: ChatMessage) => {
+  const appendMessage = useCallback((msg) => {
     setMessages((prev) => [...prev.slice(-399), msg]);
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   }, []);
@@ -106,7 +86,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
 
   function handleLoadVideo() {
     if (!urlInput.trim()) { setNotice(t('room.pasteLink')); return; }
-    let url: string;
+    let url;
     try {
       url = normalizeVideoUrl(urlInput);
     } catch (error) {
@@ -131,7 +111,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
   }
 
   const handleHostEvent = useCallback(
-    (action: SyncAction, time: number, playing: boolean) => {
+    (action, time, playing) => {
       relay.send({ type: 'sync', action, time, playing });
     },
     [relay]
@@ -222,7 +202,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
             autoCorrect={false}
           />
           <View style={styles.kindRow}>
-            {(['direct', 'youtube', 'other'] as VideoKind[]).map((k) => (
+            {['direct', 'youtube', 'other'].map((k) => (
               <TouchableOpacity
                 key={k}
                 onPress={() => setKindOverride(k)}

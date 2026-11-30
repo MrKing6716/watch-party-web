@@ -1,16 +1,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import { t, useLang } from '../i18n';
 import { getDesktopBridge } from './desktopBridge';
 
-const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+const DesktopBrowserStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
   useLang();
-  const bridge = getDesktopBridge()!;
+  const bridge = getDesktopBridge();
   const [id] = useState(() => 'player-' + Date.now() + '-' + Math.random().toString(36).slice(2));
-  const area = useRef<HTMLDivElement>(null);
+  const area = useRef(null);
   const hostEvent = useRef(onHostEvent);
-  const pendingSync = useRef<{ time: number; playing: boolean } | null>(null);
+  const pendingSync = useRef(null);
   const [status, setStatus] = useState(() => t('site.opening'));
   const [pageMode, setPageMode] = useState(false);
   const [mediaDetected, setMediaDetected] = useState(false);
@@ -63,7 +61,7 @@ const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
     };
   }, [bridge, id, url, isHost]);
 
-  function command(value: 'reload' | 'back' | 'page' | 'player') {
+  function command(value) {
     void bridge.command(id, value).catch(() => setStatus(t('desktop.repeat')));
   }
 
@@ -83,7 +81,7 @@ const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
   );
 });
 
-const styles: Record<string, CSSProperties> = {
+const styles = {
   container: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minHeight: 0, background: '#080b12', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
   toolbar: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 10px', background: '#192235', color: '#c5d4ef', fontSize: 12 },
   status: { flex: 1, minWidth: 160 },

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeVideoUrl, detectVideoKind, extractYoutubeId } = require('../src/utils/detectVideoKind.ts');
+const { normalizeVideoUrl, detectVideoKind, extractYoutubeId } = require('../src/utils/detectVideoKind.js');
 
 test('keeps a film page from the user as a website player', () => {
   const url = 'https://lv.kinogo.ec/28296--piraty-karibskogo-morja-na-kraju-sveta.html';

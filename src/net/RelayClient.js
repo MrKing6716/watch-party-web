@@ -1,23 +1,17 @@
-import type { ClientMessage, ServerMessage } from '../types';
 import { DEFAULT_RELAY_URL } from './config';
-
-type MessageListener = (msg: ServerMessage) => void;
-type CloseListener = () => void;
 
 const CONNECT_ATTEMPTS = 6;
 const PER_ATTEMPT_TIMEOUT_MS = 8000;
 const RETRY_DELAY_MS = 2000;
 
 export class RelayClient {
-  private ws: WebSocket | null = null;
-  private messageListeners = new Set<MessageListener>();
-  private closeListeners = new Set<CloseListener>();
+  ws = null;
+  messageListeners = new Set();
+  closeListeners = new Set();
 
-  // Бесплатный сервер на Render засыпает без активности и может просыпаться
-  // до ~50 секунд — поэтому пробуем несколько раз, а не падаем с первой ошибки.
-  connect(): Promise<void> {
+  connect() {
     return new Promise((resolve, reject) => {
-      const tryOnce = (attemptsLeft: number) => {
+      const tryOnce = (attemptsLeft) => {
         let settled = false;
         const ws = new WebSocket(DEFAULT_RELAY_URL);
 
@@ -36,10 +30,9 @@ export class RelayClient {
           this.ws = ws;
           ws.onmessage = (event) => {
             try {
-              const msg = JSON.parse(event.data as string) as ServerMessage;
+              const msg = JSON.parse(event.data);
               this.messageListeners.forEach((l) => l(msg));
             } catch {
-              // malformed message, ignore
             }
           };
           ws.onclose = () => {
@@ -60,17 +53,17 @@ export class RelayClient {
     });
   }
 
-  onMessage(listener: MessageListener) {
+  onMessage(listener) {
     this.messageListeners.add(listener);
     return () => this.messageListeners.delete(listener);
   }
 
-  onClose(listener: CloseListener) {
+  onClose(listener) {
     this.closeListeners.add(listener);
     return () => this.closeListeners.delete(listener);
   }
 
-  send(msg: ClientMessage) {
+  send(msg) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
     }
