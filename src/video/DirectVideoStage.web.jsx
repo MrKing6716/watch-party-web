@@ -2,10 +2,11 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import Hls from 'hls.js';
 import { t, useLang } from '../i18n';
 
-const DirectVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
+const DirectVideoStage = forwardRef(({ url, isHost, onHostEvent, onPlayback }, ref) => {
   useLang();
   const element = useRef(null);
   const callback = useRef(onHostEvent); callback.current = onHostEvent;
+  const playback = useRef(onPlayback); playback.current = onPlayback;
   const latest = useRef(null);
   const lastBroadcast = useRef(0);
   const [needsClick, setNeedsClick] = useState(false);
@@ -45,7 +46,7 @@ const DirectVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
   return <div className="player-container">
     <video ref={element} controls playsInline preload="metadata" aria-label={t('player.label')}
       onLoadedMetadata={() => { if (isHost) play(); else apply(); }} onCanPlay={() => { if (!isHost) apply(); }}
-      onPlay={() => { setNeedsClick(false); broadcast('play'); }} onPause={() => broadcast('pause')} onSeeked={() => broadcast('seek')}
+      onPlay={() => { setNeedsClick(false); broadcast('play'); }} onPlaying={() => playback.current?.()} onPause={() => broadcast('pause')} onSeeked={() => broadcast('seek')}
       onTimeUpdate={() => broadcast('timeupdate')} onEnded={() => broadcast('pause')}
       onError={() => setError(t('player.unsupported'))} />
     {needsClick && !error && <div className="player-message"><p>{t('player.needsPermission')}</p><button className="player-action" onClick={() => { play(); if (!isHost) apply(); }}>{t('player.start')}</button></div>}

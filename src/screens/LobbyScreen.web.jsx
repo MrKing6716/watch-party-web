@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { RelayClient } from '../net/RelayClient';
 import { errorText, t, useLang } from '../i18n';
-import LanguageSwitcher from '../LanguageSwitcher.web';
+import SiteHeader from '../SiteHeader.web';
 
-export default function LobbyScreen({ onEnter }) {
+export default function LobbyScreen({ onEnter, onNavigate }) {
   useLang();
   const [name, setName] = useState(() => { try { return localStorage.getItem('wp:name') || ''; } catch { return ''; } });
   const [roomCode, setRoomCode] = useState(() => new URLSearchParams(location.search).get('room')?.slice(0, 8).toUpperCase() || '');
@@ -46,7 +46,7 @@ export default function LobbyScreen({ onEnter }) {
   }
 
   return <main className="lobby">
-    <header className="brand"><span className="brand-mark" aria-hidden="true">▶</span>{t('brand')}<span className="web-badge">{t('lobby.badge')}</span><LanguageSwitcher /></header>
+    <SiteHeader page="cinema" onNavigate={onNavigate} />
     <div className="lobby-grid">
       <section>
         <p className="eyebrow">{t('lobby.eyebrow')}</p>
