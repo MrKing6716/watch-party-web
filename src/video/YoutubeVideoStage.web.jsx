@@ -18,12 +18,13 @@ function loadApi() {
   return loading;
 }
 
-const YoutubeVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
+const YoutubeVideoStage = forwardRef(({ url, isHost, onHostEvent, onPlayback }, ref) => {
   useLang();
   const mount = useRef(null);
   const player = useRef(null);
   const ready = useRef(false);
   const callback = useRef(onHostEvent); callback.current = onHostEvent;
+  const playback = useRef(onPlayback); playback.current = onPlayback;
   const latest = useRef(null);
   const [error, setError] = useState('');
   const [needsClick, setNeedsClick] = useState(false);
@@ -50,7 +51,7 @@ const YoutubeVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
           onReady: () => { if (disposed) return; ready.current = true; if (isHost) player.current?.playVideo(); else apply(); },
           onStateChange: ({ data }) => {
             if (disposed) return;
-            if (data === 1) setNeedsClick(false);
+            if (data === 1) { setNeedsClick(false); playback.current?.(); }
             if (isHost && (data === 1 || data === 2 || data === 0)) callback.current?.(data === 1 ? 'play' : 'pause', player.current?.getCurrentTime() || 0, data === 1);
           },
           onAutoplayBlocked: () => { if (!disposed) setNeedsClick(true); },

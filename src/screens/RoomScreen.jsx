@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { detectVideoKind, normalizeVideoUrl } from '../utils/detectVideoKind';
 import VideoStage from '../video/VideoStage';
 import { errorText, t, useLang } from '../i18n';
 import LanguageSwitcher from '../LanguageSwitcher.web';
+import { recordWatch } from '../account/AccountApi';
+import { createWatchRecorder } from '../history/historyModel';
 
 let msgCounter = 0;
 function nextId() {
@@ -28,6 +30,14 @@ export default function RoomScreen({ relay, session, onLeave }) {
   const [chatInput, setChatInput] = useState('');
   const [ended, setEnded] = useState(false);
   const [notice, setNotice] = useState('');
+  const [filmTitle, setFilmTitle] = useState('');
+  const [historyMessage, setHistoryMessage] = useState('');
+  const saveWatch = useMemo(() => createWatchRecorder((id, url, kind, title) => recordWatch(id, roomCode, url, kind, title)), [roomCode]);
+  const recordCurrent = useCallback((title) => {
+    if (!roomState.url || !roomState.kind) return;
+    void saveWatch(roomState.url, roomState.kind, title).then(() => setHistoryMessage('room.saved')).catch(() => setHistoryMessage('room.saveFailed'));
+  }, [saveWatch, roomState.url, roomState.kind]);
+  useEffect(() => { setFilmTitle(''); setHistoryMessage(''); }, [roomState.url]);
 
   const videoStageRef = useRef(null);
   const listRef = useRef(null);
@@ -171,6 +181,7 @@ export default function RoomScreen({ relay, session, onLeave }) {
             kind={roomState.kind}
             isHost={isHost}
             onHostEvent={isHost ? handleHostEvent : undefined}
+            onPlayback={() => recordCurrent()}
           />
         ) : (
           <View style={styles.placeholder}>
@@ -185,6 +196,13 @@ export default function RoomScreen({ relay, session, onLeave }) {
           </View>
         )}
       </View>
+
+      {!!roomState.url && (roomState.kind === 'other' || !!historyMessage) && <View style={styles.historyControls}>
+        {roomState.kind === 'other' && <><TextInput accessibilityLabel={t('room.titleLabel')} style={styles.urlInput} placeholder={t('room.titlePlaceholder')} placeholderTextColor="#8591a4" value={filmTitle} onChangeText={setFilmTitle} maxLength={200} />
+          <Text style={styles.historyHint}>{t('room.saveHint')}</Text></>}
+        {!!historyMessage && <Text accessibilityLiveRegion="polite" style={styles.historyHint}>{t(historyMessage)}</Text>}
+        {(roomState.kind === 'other' || historyMessage === 'room.saveFailed') && <TouchableOpacity accessibilityRole="button" onPress={() => recordCurrent(filmTitle)} style={[styles.smallBtn, styles.saveBtn]}><Text style={styles.smallBtnText}>{t('room.saveWatch')}</Text></TouchableOpacity>}
+      </View>}
 
       {isHost && (
         <View style={styles.hostControls}>
@@ -280,6 +298,9 @@ const styles = StyleSheet.create({
   placeholderText: { color: '#6b7280', fontSize: 13, textAlign: 'center' },
   lockNote: { position: 'absolute', top: 8, right: 8, backgroundColor: '#000000aa', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
   lockNoteText: { color: '#cbd2e0', fontSize: 11 },
+  historyControls: { padding: 10, gap: 6, backgroundColor: '#12141a', borderBottomWidth: 1, borderBottomColor: '#262b36' },
+  historyHint: { color: '#a9b5c9', fontSize: 12, lineHeight: 17 },
+  saveBtn: { alignSelf: 'flex-start' },
   hostControls: { padding: 10, backgroundColor: '#12141a', borderBottomWidth: 1, borderBottomColor: '#262b36' },
   urlInput: { borderWidth: 1, borderColor: '#2c3140', backgroundColor: '#0f1218', color: '#e8eaed', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13.5, marginBottom: 8 },
   kindRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
