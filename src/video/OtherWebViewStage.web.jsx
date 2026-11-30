@@ -1,13 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
-import type { CSSProperties } from 'react';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import DesktopBrowserStage from './DesktopBrowserStage.web';
 import { getDesktopBridge } from './desktopBridge';
 import { t, useLang } from '../i18n';
 
-// Kinogo's access-check response sends X-Frame-Options: SAMEORIGIN.
-// A normal browser tab is needed; an iframe cannot override that restriction.
-function requiresSeparateTab(url: string): boolean {
+function requiresSeparateTab(url) {
   try {
     const host = new URL(url).hostname;
     return host === 'kinogo.ec' || host.endsWith('.kinogo.ec');
@@ -16,23 +12,20 @@ function requiresSeparateTab(url: string): boolean {
   }
 }
 
-const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url }, ref) => {
+const BrowserWebsiteStage = forwardRef(({ url }, ref) => {
   useLang();
   const externalOnly = requiresSeparateTab(url);
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading');
+  const [status, setStatus] = useState('loading');
 
   useImperativeHandle(ref, () => ({
     applySync() {
-      // Browsers cannot control video inside an unrelated site's iframe.
     },
   }));
 
   useEffect(() => {
     setStatus('loading');
     if (externalOnly) return;
-    // Browsers also fire iframe onLoad for some blocked pages. Do not treat it
-    // as proof that a video is playing, and always keep the separate-tab link.
     const timeout = setTimeout(() => setStatus((value) => value === 'loading' ? 'idle' : value), 12000);
     return () => clearTimeout(timeout);
   }, [url, attempt, externalOnly]);
@@ -91,7 +84,7 @@ const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
   );
 });
 
-const styles: Record<string, CSSProperties> = {
+const styles = {
   container: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minHeight: 0, color: '#e8eaed', background: '#080b12', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' },
   toolbar: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px', padding: '6px 10px', background: '#232b3b', fontSize: 11 },
   status: { color: '#bdc8dd' },
@@ -105,7 +98,7 @@ const styles: Record<string, CSSProperties> = {
   help: { padding: '5px 10px', color: '#9aa2b1', fontSize: 11, background: '#141a25' },
 };
 
-const OtherWebViewStage = forwardRef<VideoStageHandle, VideoStageProps>((props, ref) => (
+const OtherWebViewStage = forwardRef((props, ref) => (
   getDesktopBridge()
     ? <DesktopBrowserStage ref={ref} {...props} />
     : <BrowserWebsiteStage ref={ref} {...props} />

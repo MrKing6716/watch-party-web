@@ -1,10 +1,8 @@
-import type { VideoKind } from '../types';
-
-function linkError(code: string, message: string): Error {
+function linkError(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-function parseWebUrl(value: string): URL {
+function parseWebUrl(value) {
   const trimmed = value.trim();
   const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : /^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(trimmed) ? 'https://' + trimmed : trimmed);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
@@ -13,13 +11,12 @@ function parseWebUrl(value: string): URL {
   return url;
 }
 
-function isGoogleSearchHost(host: string): boolean {
+function isGoogleSearchHost(host) {
   return /^(?:(?:www|m)\.)?google\.(?:com|ru|kg|kz|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host);
 }
 
-/** Unwrap copied search-result links before choosing a player or sharing the URL. */
-export function normalizeVideoUrl(input: string): string {
-  let url: URL;
+export function normalizeVideoUrl(input) {
+  let url;
   try {
     url = parseWebUrl(input);
   } catch {
@@ -43,12 +40,12 @@ export function normalizeVideoUrl(input: string): string {
   return url.href;
 }
 
-export function extractYoutubeId(input: string): string | null {
+export function extractYoutubeId(input) {
   try {
     const url = new URL(normalizeVideoUrl(input));
     const host = url.hostname.replace(/^www\./, '');
     const parts = url.pathname.split('/').filter(Boolean);
-    let id: string | null = null;
+    let id = null;
     if (host === 'youtu.be') id = parts[0] || null;
     if (['youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) {
       if (parts[0] === 'watch') id = url.searchParams.get('v');
@@ -60,13 +57,12 @@ export function extractYoutubeId(input: string): string | null {
   }
 }
 
-export function detectVideoKind(input: string): VideoKind {
+export function detectVideoKind(input) {
   if (extractYoutubeId(input)) return 'youtube';
   try {
     const url = new URL(normalizeVideoUrl(input));
     if (/\.(mp4|webm|mov|m3u8|mkv|m4v)$/i.test(url.pathname)) return 'direct';
   } catch {
-    // A partially typed URL is not an error until the user presses Load.
   }
   return 'other';
 }

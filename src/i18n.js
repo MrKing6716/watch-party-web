@@ -1,9 +1,6 @@
-// Site languages: Kyrgyz, Russian, English. The choice is remembered in localStorage;
-// on the first visit the browser language decides, Russian otherwise.
 import { useSyncExternalStore } from 'react';
 
-export type Lang = 'ky' | 'ru' | 'en';
-export const LANGS: { code: Lang; label: string; short: string }[] = [
+export const LANGS = [
   { code: 'ky', label: 'Кыргызча', short: 'KG' },
   { code: 'ru', label: 'Русский', short: 'RU' },
   { code: 'en', label: 'English', short: 'EN' },
@@ -108,9 +105,8 @@ const ru = {
   'desktop.player': 'Плеер',
   'desktop.page': 'Страница',
 };
-export type Key = keyof typeof ru;
 
-const ky: Record<Key, string> = {
+const ky = {
   'brand': 'Бирге көрөбүз',
   'site.title': 'Бирге көрөбүз — достор менен кинотеатр',
   'lang.choose': 'Сайттын тили',
@@ -210,7 +206,7 @@ const ky: Record<Key, string> = {
   'desktop.page': 'Барак',
 };
 
-const en: Record<Key, string> = {
+const en = {
   'brand': 'Watch Together',
   'site.title': 'Watch Together — a cinema with friends',
   'lang.choose': 'Site language',
@@ -310,19 +306,19 @@ const en: Record<Key, string> = {
   'desktop.page': 'Page',
 };
 
-const dictionaries: Record<Lang, Record<Key, string>> = { ky, ru, en };
+const dictionaries = { ky, ru, en };
 const STORAGE_KEY = 'wp:lang';
-const isLang = (value: unknown): value is Lang => value === 'ky' || value === 'ru' || value === 'en';
+const isLang = (value) => value === 'ky' || value === 'ru' || value === 'en';
 
-function initialLang(): Lang {
-  try { const saved = localStorage.getItem(STORAGE_KEY); if (isLang(saved)) return saved; } catch { /* Storage may be blocked. */ }
+function initialLang() {
+  try { const saved = localStorage.getItem(STORAGE_KEY); if (isLang(saved)) return saved; } catch { }
   const preferred = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
   for (const tag of preferred) { const base = String(tag || '').toLowerCase().split('-')[0]; if (isLang(base)) return base; }
   return 'ru';
 }
 
-let current: Lang = initialLang();
-const listeners = new Set<() => void>();
+let current = initialLang();
+const listeners = new Set();
 
 function applyToDocument() {
   if (typeof document === 'undefined') return;
@@ -331,35 +327,34 @@ function applyToDocument() {
 }
 applyToDocument();
 
-export function getLang(): Lang { return current; }
+export function getLang() { return current; }
 
-export function setLang(lang: Lang) {
+export function setLang(lang) {
   if (lang === current) return;
   current = lang;
-  try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* Optional persistence. */ }
+  try { localStorage.setItem(STORAGE_KEY, lang); } catch { }
   applyToDocument();
   listeners.forEach(listener => listener());
 }
 
-/** Re-renders the calling component whenever the language changes. */
-export function useLang(): Lang {
+export function useLang() {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => { listeners.delete(listener); }; }, getLang, getLang);
 }
 
-export function t(key: Key, params?: Record<string, string | number>): string {
+export function t(key, params) {
   let text = dictionaries[current][key] ?? ru[key];
   if (params) for (const [name, value] of Object.entries(params)) text = text.split('{' + name + '}').join(String(value));
   return text;
 }
 
-/** Error whose text is shown in the visitor's language at display time. */
 export class LocalizedError extends Error {
-  constructor(public key: Key) { super(key); }
+  key;
+  constructor(key) { super(key); this.key = key; }
 }
 
-export function errorText(problem: unknown, fallback: Key): string {
+export function errorText(problem, fallback) {
   if (problem instanceof LocalizedError) return t(problem.key);
-  const code = (problem as { code?: unknown } | null)?.code;
-  if (typeof code === 'string' && code in ru) return t(code as Key);
+  const code = problem?.code;
+  if (typeof code === 'string' && code in ru) return t(code);
   return problem instanceof Error && problem.message && problem.message !== 'connect-failed' ? problem.message : t(fallback);
 }

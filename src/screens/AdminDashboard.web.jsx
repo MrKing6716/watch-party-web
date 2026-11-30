@@ -1,21 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { RelayClient } from '../net/RelayClient';
-import type { RoomSession, RoomState } from '../types';
 
-interface AdminRoom { code: string; hostName: string; createdAt: number; participants: number; members: { id: string; name: string; isHost: boolean; isAdmin: boolean }[]; video: RoomState }
-interface Snapshot { generatedAt: number; online: number; inRooms: number; roomCount: number; rooms: AdminRoom[] }
-interface Props { onEnter: (relay: RelayClient, session: RoomSession) => void }
-
-export default function AdminDashboard({ onEnter }: Props) {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+export default function AdminDashboard({ onEnter }) {
+  const [snapshot, setSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [joining, setJoining] = useState('');
   const active = useRef(true);
   const refreshing = useRef(false);
-  const request = useRef<AbortController | null>(null);
-  const pending = useRef<RelayClient | null>(null);
+  const request = useRef(null);
+  const pending = useRef(null);
 
   async function refresh() {
     if (refreshing.current) return;
@@ -37,19 +32,18 @@ export default function AdminDashboard({ onEnter }: Props) {
     return () => { active.current = false; clearInterval(timer); request.current?.abort(); pending.current?.close(); };
   }, []);
 
-  async function join(room: string) {
+  async function join(room) {
     if (joining) return;
     setJoining(room); setError('');
     const relay = new RelayClient(); pending.current = relay;
     try {
-      // Establish the relay first so the ticket cannot expire while Render wakes up.
       await relay.connect();
       if (!active.current) { relay.close(); return; }
       const response = await fetch('/api/admin/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Не удалось подтвердить вход.');
       if (!active.current) { relay.close(); return; }
-      const session = await new Promise<RoomSession>((resolve, reject) => {
+      const session = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => { unsubscribe(); reject(new Error('Комната не ответила. Обновите список и попробуйте снова.')); }, 10000);
         const unsubscribe = relay.onMessage(message => {
           if (message.type === 'joined') {

@@ -3,12 +3,10 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import LobbyScreen from './src/screens/LobbyScreen';
 import RoomScreen from './src/screens/RoomScreen';
 import AdminDashboard from './src/screens/AdminDashboard.web';
-import type { RelayClient } from './src/net/RelayClient';
-import type { RoomSession } from './src/types';
 import './web.css';
 
 export default function App() {
-  const [active, setActive] = useState<{ relay: RelayClient; session: RoomSession } | null>(null);
+  const [active, setActive] = useState(null);
   const [adminMode, setAdminMode] = useState(location.pathname.startsWith('/admin'));
   const [isAdmin, setIsAdmin] = useState(false);
   const [checking, setChecking] = useState(true);

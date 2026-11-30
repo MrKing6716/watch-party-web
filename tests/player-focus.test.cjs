@@ -1,9 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { PLAYER_FOCUS_SCRIPT } = require('../src/video/playerFocusScript.ts');
+const { PLAYER_FOCUS_SCRIPT } = require('../src/video/playerFocusScript.js');
 
-// Model the browser boundary (DOM, timers, playback) without fetching a real movie.
 function fixture() {
   let now = 0;
   let interval = null;

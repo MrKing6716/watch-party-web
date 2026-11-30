@@ -1,19 +1,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { extractYoutubeId } from '../utils/detectVideoKind';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import { t, useLang } from '../i18n';
 
-interface Player { playVideo(): void; pauseVideo(): void; seekTo(time: number, allow: boolean): void; getCurrentTime(): number; getPlayerState(): number; destroy(): void; unMute(): void }
-interface YoutubeApi { Player: new (node: HTMLElement, options: Record<string, unknown>) => Player }
-const youtubeWindow = () => window as unknown as { YT?: YoutubeApi; onYouTubeIframeAPIReady?: () => void };
-let loading: Promise<YoutubeApi> | null = null;
-function loadApi(): Promise<YoutubeApi> {
-  if (youtubeWindow().YT?.Player) return Promise.resolve(youtubeWindow().YT!);
+const youtubeWindow = () => window;
+let loading = null;
+function loadApi() {
+  if (youtubeWindow().YT?.Player) return Promise.resolve(youtubeWindow().YT);
   if (loading) return loading;
-  loading = new Promise<YoutubeApi>((resolve, reject) => {
+  loading = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const timer = setTimeout(() => { script.remove(); reject(new Error(t('youtube.timeout'))); }, 20000);
-    youtubeWindow().onYouTubeIframeAPIReady = () => { clearTimeout(timer); resolve(youtubeWindow().YT!); };
+    youtubeWindow().onYouTubeIframeAPIReady = () => { clearTimeout(timer); resolve(youtubeWindow().YT); };
     script.src = 'https://www.youtube.com/iframe_api'; script.async = true;
     script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error(t('youtube.connect'))); };
     document.head.appendChild(script);
@@ -21,13 +18,13 @@ function loadApi(): Promise<YoutubeApi> {
   return loading;
 }
 
-const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+const YoutubeVideoStage = forwardRef(({ url, isHost, onHostEvent }, ref) => {
   useLang();
-  const mount = useRef<HTMLDivElement>(null);
-  const player = useRef<Player | null>(null);
+  const mount = useRef(null);
+  const player = useRef(null);
   const ready = useRef(false);
   const callback = useRef(onHostEvent); callback.current = onHostEvent;
-  const latest = useRef<{ time: number; playing: boolean; receivedAt: number } | null>(null);
+  const latest = useRef(null);
   const [error, setError] = useState('');
   const [needsClick, setNeedsClick] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -51,7 +48,7 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, 
         playerVars: { playsinline: 1, controls: 1, rel: 0, origin: location.origin },
         events: {
           onReady: () => { if (disposed) return; ready.current = true; if (isHost) player.current?.playVideo(); else apply(); },
-          onStateChange: ({ data }: { data: number }) => {
+          onStateChange: ({ data }) => {
             if (disposed) return;
             if (data === 1) setNeedsClick(false);
             if (isHost && (data === 1 || data === 2 || data === 0)) callback.current?.(data === 1 ? 'play' : 'pause', player.current?.getCurrentTime() || 0, data === 1);

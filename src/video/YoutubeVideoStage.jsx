@@ -1,12 +1,11 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { View } from 'react-native';
 import YoutubePlayer from 'react-native-youtube-iframe';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import { extractYoutubeId } from '../utils/detectVideoKind';
 
-const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(
+const YoutubeVideoStage = forwardRef(
   ({ url, isHost, onHostEvent }, ref) => {
-    const playerRef = useRef<any>(null);
+    const playerRef = useRef(null);
     const [playing, setPlaying] = useState(isHost);
     const [height, setHeight] = useState(220);
     const suppress = useRef(false);
@@ -19,7 +18,6 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(
           const current = (await playerRef.current?.getCurrentTime()) ?? 0;
           if (Math.abs(current - time) > 1.2) playerRef.current?.seekTo(time, true);
         } catch {
-          // player not ready yet
         }
         setPlaying(playingNow);
         setTimeout(() => {
@@ -29,12 +27,12 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(
     }));
 
     const onStateChange = useCallback(
-      (state: string) => {
+      (state) => {
         if (suppress.current || !isHost || !onHostEvent) return;
         if (state === 'playing') {
-          playerRef.current?.getCurrentTime().then((t: number) => onHostEvent('play', t, true));
+          playerRef.current?.getCurrentTime().then((t) => onHostEvent('play', t, true));
         } else if (state === 'paused') {
-          playerRef.current?.getCurrentTime().then((t: number) => onHostEvent('pause', t, false));
+          playerRef.current?.getCurrentTime().then((t) => onHostEvent('pause', t, false));
         }
       },
       [isHost, onHostEvent]
@@ -48,7 +46,6 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(
           const t = await playerRef.current?.getCurrentTime();
           if (typeof t === 'number') onHostEvent('timeupdate', t, playing);
         } catch {
-          // ignore
         }
       }, 4000);
       return () => clearInterval(id);

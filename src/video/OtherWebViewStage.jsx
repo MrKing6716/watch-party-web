@@ -1,12 +1,9 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import type { VideoStageHandle, VideoStageProps } from './types';
 import { PLAYER_FOCUS_SCRIPT } from './playerFocusScript';
 
-type PlayerStatus = 'searching' | 'player' | 'manual' | 'not-found' | 'page';
-
-const STATUS_TEXT: Record<PlayerStatus, string> = {
+const STATUS_TEXT = {
   searching: 'Ищем плеер на странице…',
   player: 'Плеер сайта · каждый управляет сам',
   manual: 'Нажмите ▶ в плеере · каждый управляет сам',
@@ -14,16 +11,15 @@ const STATUS_TEXT: Record<PlayerStatus, string> = {
   page: 'Страница фильма · каждый управляет сам',
 };
 
-const OtherWebViewStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url }, ref) => {
-  const webViewRef = useRef<WebView>(null);
+const OtherWebViewStage = forwardRef(({ url }, ref) => {
+  const webViewRef = useRef(null);
   const [loadError, setLoadError] = useState(false);
   const [loadKey, setLoadKey] = useState(0);
-  const [status, setStatus] = useState<PlayerStatus>('searching');
+  const [status, setStatus] = useState('searching');
   const [showPage, setShowPage] = useState(false);
 
   useImperativeHandle(ref, () => ({
     applySync() {
-      // Third-party players keep their own controls; no synchronization is claimed.
     },
   }));
 
@@ -95,10 +91,9 @@ const OtherWebViewStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url }
               const message = JSON.parse(event.nativeEvent.data);
               if (message.type === 'watch-party-player' &&
                   Object.prototype.hasOwnProperty.call(STATUS_TEXT, message.status)) {
-                setStatus(message.status as PlayerStatus);
+                setStatus(message.status);
               }
             } catch {
-              // Ignore unrelated messages sent by the website.
             }
           }}
           startInLoadingState

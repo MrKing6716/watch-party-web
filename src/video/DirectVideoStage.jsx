@@ -1,9 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import type { VideoStageHandle, VideoStageProps } from './types';
 
-const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(
+const DirectVideoStage = forwardRef(
   ({ url, isHost, onHostEvent }, ref) => {
     const player = useVideoPlayer(url, (p) => {
       p.timeUpdateEventInterval = 3;

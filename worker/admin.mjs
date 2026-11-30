@@ -30,7 +30,6 @@ export async function handleAdmin(request, env, fetcher = fetch) {
       return json(snapshot);
     }
     if (url.pathname === '/api/admin/join' && request.method === 'POST') {
-      // A cross-origin page must not be able to mint a moderator ticket using an owner's cookies.
       if (request.headers.get('origin') !== url.origin || !request.headers.get('content-type')?.startsWith('application/json') || request.headers.get('sec-fetch-site') === 'cross-site') return json({ error: 'Недопустимый источник запроса.' }, 403);
       if (Number(request.headers.get('content-length') || 0) > 512) return json({ error: 'Слишком большой запрос.' }, 413);
       const raw = await request.text(); if (raw.length > 512) return json({ error: 'Слишком большой запрос.' }, 413);
