@@ -1,15 +1,17 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { VideoStageHandle, VideoStageProps } from './types';
+import { t, useLang } from '../i18n';
 import { getDesktopBridge } from './desktopBridge';
 
 const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+  useLang();
   const bridge = getDesktopBridge()!;
   const [id] = useState(() => 'player-' + Date.now() + '-' + Math.random().toString(36).slice(2));
   const area = useRef<HTMLDivElement>(null);
   const hostEvent = useRef(onHostEvent);
   const pendingSync = useRef<{ time: number; playing: boolean } | null>(null);
-  const [status, setStatus] = useState('Открываем сайт…');
+  const [status, setStatus] = useState(() => t('site.opening'));
   const [pageMode, setPageMode] = useState(false);
   const [mediaDetected, setMediaDetected] = useState(false);
   hostEvent.current = onHostEvent;
@@ -34,7 +36,7 @@ const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
     const unsubscribe = bridge.onEvent((event) => {
       if (event.id !== id || disposed) return;
       if (event.type === 'status') {
-        setStatus(event.status === 'loading' ? 'Открываем сайт…' : event.status === 'error' ? 'Не удалось загрузить. Нажмите «Обновить».' : 'Фильм и чат в одном окне');
+        setStatus(event.status === 'loading' ? t('site.opening') : event.status === 'error' ? t('desktop.loadFailed') : t('desktop.ready'));
       } else if (event.type === 'media' && typeof event.time === 'number' && typeof event.playing === 'boolean') {
         setMediaDetected(true);
         if (isHost) hostEvent.current?.('timeupdate', event.time, event.playing);
@@ -49,7 +51,7 @@ const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
       ready = true;
       measure();
       if (pendingSync.current) bridge.sync(id, pendingSync.current);
-    }).catch(() => { if (!disposed) setStatus('Не удалось открыть фильм. Перезагрузите приложение.'); });
+    }).catch(() => { if (!disposed) setStatus(t('desktop.openFailed')); });
     return () => {
       disposed = true;
       observer.disconnect();
@@ -62,19 +64,19 @@ const DesktopBrowserStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
   }, [bridge, id, url, isHost]);
 
   function command(value: 'reload' | 'back' | 'page' | 'player') {
-    void bridge.command(id, value).catch(() => setStatus('Повторите действие.'));
+    void bridge.command(id, value).catch(() => setStatus(t('desktop.repeat')));
   }
 
   return (
-    <section style={styles.container} aria-label="Встроенный браузер кинотеатра">
+    <section style={styles.container} aria-label={t('desktop.label')}>
       <div style={styles.toolbar}>
-        <span style={styles.status}>{mediaDetected ? 'Видео найдено · синхронизация с хостом' : status}</span>
-        <button style={styles.button} onClick={() => command('back')}>Назад</button>
-        <button style={styles.button} onClick={() => command('reload')}>Обновить</button>
+        <span style={styles.status}>{mediaDetected ? t('desktop.found') : status}</span>
+        <button style={styles.button} onClick={() => command('back')}>{t('desktop.back')}</button>
+        <button style={styles.button} onClick={() => command('reload')}>{t('desktop.reload')}</button>
         <button style={styles.button} onClick={() => {
           setPageMode(!pageMode);
           command(pageMode ? 'player' : 'page');
-        }}>{pageMode ? 'Плеер' : 'Страница'}</button>
+        }}>{pageMode ? t('desktop.player') : t('desktop.page')}</button>
       </div>
       <div ref={area} style={styles.area} />
     </section>

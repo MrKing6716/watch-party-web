@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { extractYoutubeId } from '../utils/detectVideoKind';
 import type { VideoStageHandle, VideoStageProps } from './types';
+import { t, useLang } from '../i18n';
 
 interface Player { playVideo(): void; pauseVideo(): void; seekTo(time: number, allow: boolean): void; getCurrentTime(): number; getPlayerState(): number; destroy(): void; unMute(): void }
 interface YoutubeApi { Player: new (node: HTMLElement, options: Record<string, unknown>) => Player }
@@ -11,16 +12,17 @@ function loadApi(): Promise<YoutubeApi> {
   if (loading) return loading;
   loading = new Promise<YoutubeApi>((resolve, reject) => {
     const script = document.createElement('script');
-    const timer = setTimeout(() => { script.remove(); reject(new Error('YouTube не ответил. Проверьте подключение.')); }, 20000);
+    const timer = setTimeout(() => { script.remove(); reject(new Error(t('youtube.timeout'))); }, 20000);
     youtubeWindow().onYouTubeIframeAPIReady = () => { clearTimeout(timer); resolve(youtubeWindow().YT!); };
     script.src = 'https://www.youtube.com/iframe_api'; script.async = true;
-    script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error('Не удалось подключиться к YouTube.')); };
+    script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error(t('youtube.connect'))); };
     document.head.appendChild(script);
   }).catch(problem => { loading = null; throw problem; });
   return loading;
 }
 
 const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+  useLang();
   const mount = useRef<HTMLDivElement>(null);
   const player = useRef<Player | null>(null);
   const ready = useRef(false);
@@ -55,7 +57,7 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, 
             if (isHost && (data === 1 || data === 2 || data === 0)) callback.current?.(data === 1 ? 'play' : 'pause', player.current?.getCurrentTime() || 0, data === 1);
           },
           onAutoplayBlocked: () => { if (!disposed) setNeedsClick(true); },
-          onError: () => { if (!disposed) setError('YouTube не разрешил воспроизведение этого видео. Проверьте ссылку или выберите другой ролик.'); },
+          onError: () => { if (!disposed) setError(t('youtube.blocked')); },
         },
       });
     }).catch(problem => { if (!disposed) setError(problem.message); });
@@ -64,9 +66,9 @@ const YoutubeVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, 
   }, [url, isHost, attempt]);
 
   return <div className="player-container">
-    <div ref={mount} className="youtube-mount" aria-label="Плеер YouTube" />
-    {needsClick && !error && <div className="player-message"><p>Нажмите, чтобы начать просмотр со звуком.</p><button className="player-action" onClick={() => { player.current?.unMute(); player.current?.playVideo(); if (!isHost) apply(); setNeedsClick(false); }}>Начать просмотр</button></div>}
-    {error && <div className="player-message" role="alert"><p>{error}</p><button className="player-action" onClick={() => setAttempt(v => v + 1)}>Повторить</button><a href={url} target="_blank" rel="noopener noreferrer">Открыть на YouTube ↗</a></div>}
+    <div ref={mount} className="youtube-mount" aria-label={t('youtube.label')} />
+    {needsClick && !error && <div className="player-message"><p>{t('player.needsClick')}</p><button className="player-action" onClick={() => { player.current?.unMute(); player.current?.playVideo(); if (!isHost) apply(); setNeedsClick(false); }}>{t('player.start')}</button></div>}
+    {error && <div className="player-message" role="alert"><p>{error}</p><button className="player-action" onClick={() => setAttempt(v => v + 1)}>{t('player.retry')}</button><a href={url} target="_blank" rel="noopener noreferrer">{t('youtube.open')}</a></div>}
   </div>;
 });
 export default YoutubeVideoStage;

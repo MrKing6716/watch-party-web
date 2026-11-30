@@ -1,10 +1,14 @@
 import type { VideoKind } from '../types';
 
+function linkError(code: string, message: string): Error {
+  return Object.assign(new Error(message), { code });
+}
+
 function parseWebUrl(value: string): URL {
   const trimmed = value.trim();
   const url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : /^[\w.-]+\.[a-z]{2,}(?:[/:?#]|$)/i.test(trimmed) ? 'https://' + trimmed : trimmed);
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new Error('Вставьте ссылку на фильм, начинающуюся с https://.');
+    throw linkError('link.https', 'Вставьте ссылку на фильм, начинающуюся с https://.');
   }
   return url;
 }
@@ -19,7 +23,7 @@ export function normalizeVideoUrl(input: string): string {
   try {
     url = parseWebUrl(input);
   } catch {
-    throw new Error('Вставьте корректную ссылку на страницу фильма или видео.');
+    throw linkError('link.invalid', 'Вставьте корректную ссылку на страницу фильма или видео.');
   }
   for (let depth = 0; depth < 5; depth += 1) {
     if (!isGoogleSearchHost(url.hostname)) break;
@@ -30,11 +34,11 @@ export function normalizeVideoUrl(input: string): string {
     try {
       url = parseWebUrl(target);
     } catch {
-      throw new Error('Не удалось прочитать ссылку Google. Скопируйте адрес страницы самого фильма.');
+      throw linkError('link.googleUnreadable', 'Не удалось прочитать ссылку Google. Скопируйте адрес страницы самого фильма.');
     }
   }
   if (isGoogleSearchHost(url.hostname) && ['/', '/search', '/url', '/webhp'].includes(url.pathname)) {
-    throw new Error('Это страница поиска Google. Откройте нужный фильм и скопируйте адрес его страницы.');
+    throw linkError('link.googleSearch', 'Это страница поиска Google. Откройте нужный фильм и скопируйте адрес его страницы.');
   }
   return url.href;
 }

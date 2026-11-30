@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import type { VideoStageHandle, VideoStageProps } from './types';
 import DesktopBrowserStage from './DesktopBrowserStage.web';
 import { getDesktopBridge } from './desktopBridge';
+import { t, useLang } from '../i18n';
 
 // Kinogo's access-check response sends X-Frame-Options: SAMEORIGIN.
 // A normal browser tab is needed; an iframe cannot override that restriction.
@@ -16,6 +17,7 @@ function requiresSeparateTab(url: string): boolean {
 }
 
 const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url }, ref) => {
+  useLang();
   const externalOnly = requiresSeparateTab(url);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'idle' | 'error'>('loading');
@@ -36,35 +38,35 @@ const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
   }, [url, attempt, externalOnly]);
 
   return (
-    <section style={styles.container} aria-label="Просмотр сайта с фильмом">
+    <section style={styles.container} aria-label={t('site.label')}>
       <div style={styles.toolbar}>
         <span style={styles.status}>
-          {externalOnly ? 'Просмотр в отдельной вкладке' : status === 'loading' ? 'Открываем сайт…' : 'Сайт · каждый управляет сам'}
+          {externalOnly ? t('site.separateTab') : status === 'loading' ? t('site.opening') : t('site.selfControl')}
         </span>
         <a href={url} target="_blank" rel="noopener noreferrer" style={styles.link}>
-          Открыть фильм ↗
+          {t('site.openFilm')} ↗
         </a>
       </div>
 
       {externalOnly || status === 'error' ? (
         <div style={styles.message}>
           <strong style={styles.title}>
-            {externalOnly ? 'Kinogo открывается в отдельной вкладке' : 'Не удалось открыть сайт здесь'}
+            {externalOnly ? t('site.kinogo') : t('site.failed')}
           </strong>
           <p style={styles.description}>
             {externalOnly
-              ? 'Сайт ограничивает встроенный просмотр. Откройте фильм рядом — комната и чат останутся здесь.'
-              : 'Откройте фильм в новой вкладке или повторите загрузку.'}
+              ? t('site.restricted')
+              : t('site.openOrRetry')}
           </p>
           <a href={url} target="_blank" rel="noopener noreferrer" style={styles.button}>
-            Открыть фильм
+            {t('site.openFilm')}
           </a>
           {!externalOnly && (
             <button type="button" style={styles.retry} onClick={() => {
               setStatus('loading');
               setAttempt((value) => value + 1);
             }}>
-              Повторить
+              {t('player.retry')}
             </button>
           )}
         </div>
@@ -73,7 +75,7 @@ const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
           <iframe
             key={url + ':' + attempt}
             src={url}
-            title="Сайт с фильмом"
+            title={t('site.frameTitle')}
             style={styles.frame}
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
@@ -82,7 +84,7 @@ const BrowserWebsiteStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url
             onLoad={() => setStatus('idle')}
             onError={() => setStatus('error')}
           />
-          <div style={styles.help}>Если видео не появилось, нажмите «Открыть фильм».</div>
+          <div style={styles.help}>{t('site.help')}</div>
         </>
       )}
     </section>
