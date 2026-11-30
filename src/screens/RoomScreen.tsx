@@ -17,6 +17,8 @@ import type { ChatMessage, RoomSession, RoomState, SyncAction, VideoKind } from 
 import { detectVideoKind, normalizeVideoUrl } from '../utils/detectVideoKind';
 import VideoStage from '../video/VideoStage';
 import type { VideoStageHandle } from '../video/types';
+import { errorText, t, useLang } from '../i18n';
+import LanguageSwitcher from '../LanguageSwitcher.web';
 
 interface Props {
   relay: RelayClient;
@@ -30,13 +32,10 @@ function nextId() {
   return String(msgCounter) + '-' + Date.now();
 }
 
-const KIND_LABELS: Record<VideoKind, string> = {
-  direct: 'Видео',
-  youtube: 'YouTube',
-  other: 'Сайт',
-};
+const KIND_LABELS = { direct: 'kind.direct', youtube: 'kind.youtube', other: 'kind.other' } as const;
 
 export default function RoomScreen({ relay, session, onLeave }: Props) {
+  useLang();
   const { width } = useWindowDimensions();
   const wideLayout = Platform.OS === 'web' && width >= 900;
   const { roomCode, isHost, myName } = session;
@@ -73,14 +72,14 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
         case 'video-set':
           setPlayerRevision((value) => value + 1);
           setRoomState({ url: msg.url, kind: msg.kind, playing: false, time: 0 });
-          appendMessage({ id: nextId(), text: 'Хост загрузил видео.', system: true });
+          appendMessage({ id: nextId(), text: t('room.hostLoaded'), system: true });
           break;
         case 'sync':
           videoStageRef.current?.applySync(msg.action, msg.time, msg.playing);
           break;
         case 'host-left':
           setEnded(true);
-          setNotice('Хост отключился. Просмотр окончен — можно создать новую комнату.');
+          setNotice(t('room.hostLeft'));
           break;
         default:
           break;
@@ -88,7 +87,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
     });
     const unsubClose = relay.onClose(() => {
       setEnded(true);
-      setNotice('Соединение с комнатой закрыто. Выйдите и подключитесь снова.');
+      setNotice(t('room.closed'));
     });
     return () => {
       unsubMsg();
@@ -106,12 +105,12 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
   }
 
   function handleLoadVideo() {
-    if (!urlInput.trim()) { setNotice('Вставьте ссылку на видео.'); return; }
+    if (!urlInput.trim()) { setNotice(t('room.pasteLink')); return; }
     let url: string;
     try {
       url = normalizeVideoUrl(urlInput);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Проверьте ссылку.');
+      setNotice(errorText(error, 'room.checkLink'));
       return;
     }
     setUrlInput(url);
@@ -120,7 +119,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
     setPlayerRevision((value) => value + 1);
     setRoomState({ url, kind, playing: false, time: 0 });
     relay.send({ type: 'video-set', url, kind });
-    appendMessage({ id: nextId(), text: 'Вы загрузили видео.', system: true });
+    appendMessage({ id: nextId(), text: t('room.youLoaded'), system: true });
   }
 
   function handleSendChat() {
@@ -139,15 +138,15 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
   );
 
   async function handleCopyCode() {
-    try { await Clipboard.setStringAsync(roomCode); setNotice(`Код ${roomCode} скопирован.`); }
-    catch { setNotice(`Код комнаты: ${roomCode}`); }
+    try { await Clipboard.setStringAsync(roomCode); setNotice(t('room.codeCopied', { code: roomCode })); }
+    catch { setNotice(t('room.codeIs', { code: roomCode })); }
   }
 
   async function handleCopyInvite() {
     const invite = new URL(window.location.origin + window.location.pathname);
     invite.searchParams.set('room', roomCode);
-    try { await Clipboard.setStringAsync(invite.toString()); setNotice('Ссылка скопирована. Отправьте её друзьям.'); }
-    catch { setNotice(`Приглашение: ${invite.toString()}`); }
+    try { await Clipboard.setStringAsync(invite.toString()); setNotice(t('room.inviteCopied')); }
+    catch { setNotice(t('room.inviteIs', { url: invite.toString() })); }
   }
 
   const autoKind = urlInput.trim() ? detectVideoKind(urlInput.trim()) : null;
@@ -161,21 +160,22 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
     >
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <Text style={styles.badge}>{isHost ? 'Хост' : 'Гость'}</Text>
+          <Text style={styles.badge}>{isHost ? t('role.host') : t('role.guest')}</Text>
           <Text style={styles.roomCode}>{roomCode}</Text>
           <TouchableOpacity onPress={handleCopyCode} style={styles.smallBtn}>
-            <Text style={styles.smallBtnText}>Код</Text>
+            <Text style={styles.smallBtnText}>{t('room.code')}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleCopyInvite} style={styles.smallBtn} accessibilityRole="button">
-            <Text style={styles.smallBtnText}>Пригласить</Text>
+            <Text style={styles.smallBtnText}>{t('room.invite')}</Text>
           </TouchableOpacity>
           <View style={{ flex: 1 }} />
+          {Platform.OS === 'web' && <LanguageSwitcher compact />}
           <TouchableOpacity onPress={handleLeave} style={[styles.smallBtn, styles.dangerBtn]}>
-            <Text style={styles.dangerBtnText}>Выйти</Text>
+            <Text style={styles.dangerBtnText}>{t('room.leave')}</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.participants} numberOfLines={1}>
-          Участники ({names.length}): {names.join(', ')}
+          {t('room.participants', { count: names.length, names: names.join(', ') })}
         </Text>
         {!!notice && <Text selectable accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
       </View>
@@ -195,13 +195,13 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
         ) : (
           <View style={styles.placeholder}>
             <Text style={styles.placeholderText}>
-              {isHost ? 'Вставьте ссылку на видео ниже' : 'Ожидание ссылки на видео от хоста…'}
+              {isHost ? t('room.placeholderHost') : t('room.placeholderGuest')}
             </Text>
           </View>
         )}
         {!isHost && roomState.url && roomState.kind !== 'other' && (
           <View style={styles.lockNote}>
-            <Text style={styles.lockNoteText}>Воспроизведением управляет хост</Text>
+            <Text style={styles.lockNoteText}>{t('room.hostControls')}</Text>
           </View>
         )}
       </View>
@@ -210,8 +210,8 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
         <View style={styles.hostControls}>
           <TextInput
             style={styles.urlInput}
-            accessibilityLabel="Ссылка на видео"
-            placeholder="Ссылка на фильм, YouTube или видео"
+            accessibilityLabel={t('room.urlLabel')}
+            placeholder={t('room.urlPlaceholder')}
             placeholderTextColor="#6b7280"
             value={urlInput}
             onChangeText={(text) => {
@@ -229,12 +229,12 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
                 style={[styles.kindChip, effectiveKind === k && styles.kindChipActive]}
               >
                 <Text style={[styles.kindChipText, effectiveKind === k && styles.kindChipTextActive]}>
-                  {KIND_LABELS[k]}
+                  {t(KIND_LABELS[k])}
                 </Text>
               </TouchableOpacity>
             ))}
             <TouchableOpacity style={[styles.btn, styles.btnPrimary]} onPress={handleLoadVideo}>
-              <Text style={styles.btnPrimaryText}>Загрузить</Text>
+              <Text style={styles.btnPrimaryText}>{t('room.load')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -242,7 +242,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
 
       </View>
       <View style={[styles.chat, wideLayout && styles.chatSidebar]}>
-        {wideLayout && <Text style={styles.chatHeading}>Чат комнаты</Text>}
+        {wideLayout && <Text style={styles.chatHeading}>{t('room.chat')}</Text>}
         <FlatList
           ref={listRef}
           data={messages}
@@ -250,7 +250,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
           contentContainerStyle={styles.chatList}
           renderItem={({ item }) => (
             <Text style={[styles.chatLine, item.system && styles.chatSystem]}>
-              {!item.system && <Text style={styles.chatName}>{item.name}{item.self ? ' (вы)' : ''}: </Text>}
+              {!item.system && <Text style={styles.chatName}>{item.name}{item.self ? t('room.you') : ''}: </Text>}
               {item.text}
             </Text>
           )}
@@ -258,9 +258,9 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
         <View style={styles.chatInputRow}>
           <TextInput
             style={styles.chatInput}
-            accessibilityLabel="Сообщение в чат"
+            accessibilityLabel={t('room.chatLabel')}
             maxLength={2000}
-            placeholder={ended ? 'Комната закрыта' : 'Сообщение…'}
+            placeholder={ended ? t('room.chatClosed') : t('room.chatPlaceholder')}
             placeholderTextColor="#6b7280"
             value={chatInput}
             onChangeText={setChatInput}
@@ -268,7 +268,7 @@ export default function RoomScreen({ relay, session, onLeave }: Props) {
             onSubmitEditing={handleSendChat}
             returnKeyType="send"
           />
-          <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn} disabled={ended} accessibilityRole="button" accessibilityLabel="Отправить сообщение">
+          <TouchableOpacity onPress={handleSendChat} style={styles.sendBtn} disabled={ended} accessibilityRole="button" accessibilityLabel={t('room.send')}>
             <Text style={styles.sendBtnText}>➤</Text>
           </TouchableOpacity>
         </View>

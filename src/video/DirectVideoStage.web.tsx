@@ -1,8 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import type { VideoStageHandle, VideoStageProps } from './types';
+import { t, useLang } from '../i18n';
 
 const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, isHost, onHostEvent }, ref) => {
+  useLang();
   const element = useRef<HTMLVideoElement>(null);
   const callback = useRef(onHostEvent); callback.current = onHostEvent;
   const latest = useRef<{ time: number; playing: boolean; receivedAt: number } | null>(null);
@@ -29,7 +31,7 @@ const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, i
     const isHls = /\.m3u8$/i.test(new URL(url).pathname);
     if (isHls && !video.canPlayType('application/vnd.apple.mpegurl') && Hls.isSupported()) {
       hls = new Hls(); hls.loadSource(url); hls.attachMedia(video);
-      hls.on(Hls.Events.ERROR, (_event, details) => { if (details.fatal) setError('Не удалось загрузить поток. Проверьте ссылку или доступ к видео.'); });
+      hls.on(Hls.Events.ERROR, (_event, details) => { if (details.fatal) setError(t('player.streamError')); });
     } else video.src = url;
     return () => { hls?.destroy(); video.pause(); video.removeAttribute('src'); video.load(); };
   }, [url, attempt]);
@@ -42,13 +44,13 @@ const DirectVideoStage = forwardRef<VideoStageHandle, VideoStageProps>(({ url, i
     callback.current?.(action, video.currentTime, !video.paused && !video.ended);
   }
   return <div className="player-container">
-    <video ref={element} controls playsInline preload="metadata" aria-label="Видеоплеер"
+    <video ref={element} controls playsInline preload="metadata" aria-label={t('player.label')}
       onLoadedMetadata={() => { if (isHost) play(); else apply(); }} onCanPlay={() => { if (!isHost) apply(); }}
       onPlay={() => { setNeedsClick(false); broadcast('play'); }} onPause={() => broadcast('pause')} onSeeked={() => broadcast('seek')}
       onTimeUpdate={() => broadcast('timeupdate')} onEnded={() => broadcast('pause')}
-      onError={() => setError('Видео недоступно или его формат не поддерживается браузером. Попробуйте прямую ссылку MP4 или HLS.')} />
-    {needsClick && !error && <div className="player-message"><p>Браузеру нужно ваше разрешение на воспроизведение.</p><button className="player-action" onClick={() => { play(); if (!isHost) apply(); }}>Начать просмотр</button></div>}
-    {error && <div className="player-message" role="alert"><p>{error}</p><button className="player-action" onClick={() => setAttempt(v => v + 1)}>Повторить</button><a href={url} target="_blank" rel="noopener noreferrer">Открыть видео отдельно ↗</a></div>}
+      onError={() => setError(t('player.unsupported'))} />
+    {needsClick && !error && <div className="player-message"><p>{t('player.needsPermission')}</p><button className="player-action" onClick={() => { play(); if (!isHost) apply(); }}>{t('player.start')}</button></div>}
+    {error && <div className="player-message" role="alert"><p>{error}</p><button className="player-action" onClick={() => setAttempt(v => v + 1)}>{t('player.retry')}</button><a href={url} target="_blank" rel="noopener noreferrer">{t('player.openVideo')}</a></div>}
   </div>;
 });
 export default DirectVideoStage;

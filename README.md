@@ -18,6 +18,14 @@ node scripts/preview.cjs
 
 Публикация Sites настроена в `.openai/hosting.json`. Expo создаёт файлы в `web-build`, затем сборка встраивает их в Worker `dist/server/index.js`. Для статического предпросмотра используйте `web-build`. Ключей подписи Android, APK и AAB в этом проекте нет.
 
+## Языки
+
+Сайт переключается между кыргызским, русским и английским (кнопки вверху страницы и в комнате). Выбор запоминается в браузере; при первом визите используется язык браузера, иначе русский. Тексты — `src/i18n.ts`, переключатель — `src/LanguageSwitcher.web.tsx`.
+
+## Firebase Hosting
+
+Публичный кинотеатр опубликован на https://smotrim-vmeste-b0b2c.web.app. Публикация: `npm run build`, затем `firebase deploy --only hosting` (настройки в `firebase.json`, проект в `.firebaserc`).
+
 ## Публикация на Sites
 
 Публичный кинотеатр: https://smotrim-vmeste-cinema.aglowwood10.chatgpt.site
