@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RelayClient } from '../net/RelayClient';
 import { errorText, t, useLang } from '../i18n';
 import SiteHeader from '../SiteHeader.web';
+import { account } from '../account/AccountApi';
 
 export default function LobbyScreen({ onEnter, onNavigate }) {
   useLang();
@@ -10,8 +11,15 @@ export default function LobbyScreen({ onEnter, onNavigate }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(null);
+  const nameTouched = useRef(false);
   const disposed = useRef(false);
   useEffect(() => { disposed.current = false; return () => { disposed.current = true; pending.current?.close(); }; }, []);
+  useEffect(() => {
+    let alive = true;
+    const applyNickname = (found) => { if (alive && found?.nickname && !nameTouched.current) setName(found.nickname); };
+    account.current().then(found => { applyNickname(found); if (found) return account.refreshProfile().then(applyNickname); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   async function enter(join) {
     if (busy) return;
@@ -57,7 +65,7 @@ export default function LobbyScreen({ onEnter, onNavigate }) {
       <section className="entry-card" aria-label={t('lobby.entry')}>
         <h2>{t('lobby.entryTitle')}</h2><p>{t('lobby.entryText1')}<br />{t('lobby.entryText2')}</p>
         <label htmlFor="viewer-name">{t('lobby.name')}</label>
-        <input id="viewer-name" placeholder={t('lobby.namePlaceholder')} autoComplete="nickname" maxLength={24} value={name} onChange={e => setName(e.target.value)} disabled={busy} />
+        <input id="viewer-name" placeholder={t('lobby.namePlaceholder')} autoComplete="nickname" maxLength={24} value={name} onChange={e => { nameTouched.current = true; setName(e.target.value); }} disabled={busy} />
         <button className="primary-button" disabled={busy} onClick={() => enter(false)}>{t('lobby.create')}</button>
         <form className="entry-divider" onSubmit={e => { e.preventDefault(); enter(true); }}>
           <label htmlFor="room-code">{t('lobby.codeLabel')}</label>

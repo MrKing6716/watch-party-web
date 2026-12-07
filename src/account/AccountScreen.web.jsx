@@ -10,13 +10,17 @@ export default function AccountScreen({ onNavigate }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  const [nickname, setNickname] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
 
   useEffect(() => {
     account.current().then(found => {
-      if (found) { setUser(found); setMode('profile'); }
+      if (found) {
+        setUser(found); setNickname(found.nickname || ''); setMode('profile');
+        account.refreshProfile().then(fresh => { if (fresh) { setUser(fresh); setNickname(fresh.nickname || ''); } }).catch(() => {});
+      }
       else if (account.pendingEmail()) { setEmail(account.pendingEmail()); setMode('verify'); }
       else setMode('login');
     }).catch(() => setMode('login'));
@@ -30,7 +34,7 @@ export default function AccountScreen({ onNavigate }) {
     catch (problem) { setNotice({ kind: 'error', error: problem }); }
     finally { setBusy(false); }
   }
-  function signedIn(found) { setUser(found); go('profile', { kind: 'info', key: 'acc.signedIn' }); }
+  function signedIn(found) { setUser(found); setNickname(found.nickname || ''); go('profile', { kind: 'info', key: 'acc.signedIn' }); }
   const submit = (action) => (event) => { event.preventDefault(); void run(action); };
 
   const field = (label, value, onChange, kind) => <label className="field">
@@ -38,6 +42,10 @@ export default function AccountScreen({ onNavigate }) {
     <input type={kind === 'email' ? 'email' : showPassword ? 'text' : 'password'} value={value} onChange={event => onChange(event.target.value)} disabled={busy}
       autoComplete={kind === 'email' ? 'email' : kind === 'new-password' ? 'new-password' : 'current-password'} autoCapitalize="none" spellCheck={false}
       placeholder={kind === 'email' ? 'name@example.com' : ''} maxLength={kind === 'email' ? 254 : 128} />
+  </label>;
+  const nicknameField = (label) => <label className="field">
+    <span>{label}</span>
+    <input type="text" value={nickname} onChange={event => setNickname(event.target.value)} disabled={busy} autoComplete="nickname" maxLength={24} placeholder={t('acc.nicknamePlaceholder')} />
   </label>;
   const togglePassword = <label className="check"><input type="checkbox" checked={showPassword} onChange={event => setShowPassword(event.target.checked)} />{t('acc.showPassword')}</label>;
   const primary = (label, type = 'submit', onClick) => <button className="primary-button" type={type} disabled={busy} onClick={onClick}>{label}</button>;
@@ -67,13 +75,14 @@ export default function AccountScreen({ onNavigate }) {
       </form>}
 
       {mode === 'register' && <form onSubmit={submit(async () => {
-        const result = await account.register(email, password, repeat);
+        const result = await account.register(email, password, repeat, nickname);
         setEmail(result.email); go('verify');
       })}>
         <p className="muted">{t('acc.registerIntro')}</p>
         {field(t('acc.email'), email, setEmail, 'email')}
         {field(t('acc.password'), password, setPassword, 'new-password')}
         {field(t('acc.repeat'), repeat, setRepeat, 'new-password')}
+        {nicknameField(t('acc.nicknameOptional'))}
         {togglePassword}
         {primary(t('acc.register'))}
         <div className="link-row">{plain(t('acc.toLogin'), () => go('login'))}</div>
@@ -96,18 +105,28 @@ export default function AccountScreen({ onNavigate }) {
         <div className="inner-card">
           <p className="muted">{t('acc.signedInAs')}</p>
           <p className="strong">{user.email}</p>
+          <p className="muted">{t('acc.nickname')}: {user.nickname || t('acc.noNickname')}</p>
           <p className="muted">{t('acc.profileText')}</p>
         </div>
+        <form className="inner-card" onSubmit={submit(async () => {
+          const saved = await account.setNickname(nickname);
+          setNickname(saved); setUser({ ...user, nickname: saved });
+          setNotice({ kind: 'info', key: saved ? 'acc.nicknameSaved' : 'acc.nicknameCleared' });
+        })}>
+          {nicknameField(t('acc.nickname'))}
+          <p className="muted">{t('acc.nicknameHint')}</p>
+          <button className="small-button" type="submit" disabled={busy}>{t('acc.saveNickname')}</button>
+        </form>
         {primary(t('acc.openHistory'), 'button', () => onNavigate('history'))}
         <div className="link-row">
-          {plain(t('acc.logout'), () => void run(async () => { await account.logout(); setUser(null); go('login', { kind: 'info', key: 'acc.loggedOut' }); }))}
+          {plain(t('acc.logout'), () => void run(async () => { await account.logout(); setUser(null); setNickname(''); go('login', { kind: 'info', key: 'acc.loggedOut' }); }))}
           {plain(t('acc.delete'), () => go('delete'))}
         </div>
       </>}
 
       {mode === 'delete' && user && <form onSubmit={submit(async () => {
         await account.deleteAccount(password);
-        setUser(null); go('login', { kind: 'info', key: 'acc.deleted' });
+        setUser(null); setNickname(''); go('login', { kind: 'info', key: 'acc.deleted' });
       })}>
         <p>{t('acc.deleteWarning', { email: user.email })}</p>
         {field(t('acc.confirmPassword'), password, setPassword, 'password')}

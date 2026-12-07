@@ -21,6 +21,14 @@ export function validateNewPassword(password, repeat) {
   if (repeat !== undefined && repeat !== password) throw new AccountError('PASSWORD_MISMATCH');
 }
 
+export function normalizeNickname(raw, optional = false) {
+  const nickname = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!nickname && optional) return '';
+  const length = [...nickname].length;
+  if (length < 2 || length > 24 || /[\u0000-\u001f\u007f<>]/.test(nickname)) throw new AccountError('NICKNAME_INVALID', 'Ник должен быть от 2 до 24 символов.');
+  return nickname;
+}
+
 function parseSession(raw) {
   if (!raw) return null;
   try {
@@ -83,9 +91,9 @@ export function createFirebaseAccount(options) {
     return { idToken: String(data.id_token), refreshToken: String(data.refresh_token || refreshToken), uid: String(data.user_id), expiresIn: Number(data.expires_in) || 3600 };
   }
 
-  async function emailVerified(idToken) {
-    const data = await auth('lookup', { idToken });
-    return data.users?.[0]?.emailVerified === true;
+  async function lookupProfile(idToken) {
+    const user = (await auth('lookup', { idToken })).users?.[0] || {};
+    return { verified: user.emailVerified === true, nickname: typeof user.displayName === 'string' ? user.displayName : '' };
   }
 
   async function saveSession(session, idToken, expiresIn) {
@@ -96,7 +104,7 @@ export function createFirebaseAccount(options) {
 
   async function current() {
     const session = parseSession(await store.get());
-    return session && { uid: session.uid, email: session.email };
+    return session && { uid: session.uid, email: session.email, nickname: typeof session.nickname === 'string' ? session.nickname : '' };
   }
 
   async function signOutLocally() { cachedToken = null; refreshing = null; await store.clear(); }
@@ -151,11 +159,12 @@ export function createFirebaseAccount(options) {
   return {
     current,
 
-    async register(rawEmail, password, repeat) {
+    async register(rawEmail, password, repeat, rawNickname) {
       const email = normalizeEmail(rawEmail);
       validateNewPassword(password, repeat);
-      const data = await auth('signUp', { email, password, returnSecureToken: true });
-      pending = { uid: String(data.localId), email: String(data.email || email), idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
+      const nickname = normalizeNickname(rawNickname, true);
+      const data = await auth('signUp', nickname ? { email, password, displayName: nickname, returnSecureToken: true } : { email, password, returnSecureToken: true });
+      pending = { uid: String(data.localId), email: String(data.email || email), nickname, idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
       await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: pending.idToken });
       return { status: 'verify-email', email: pending.email };
     },
@@ -164,8 +173,9 @@ export function createFirebaseAccount(options) {
       const email = normalizeEmail(rawEmail);
       if (!password) throw new AccountError('MISSING_PASSWORD');
       const data = await auth('signInWithPassword', { email, password, returnSecureToken: true });
-      const account = { uid: String(data.localId), email: String(data.email || email) };
-      if (!await emailVerified(String(data.idToken))) {
+      const profile = await lookupProfile(String(data.idToken));
+      const account = { uid: String(data.localId), email: String(data.email || email), nickname: profile.nickname };
+      if (!profile.verified) {
         pending = { ...account, idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
         return { status: 'verify-email', email: account.email };
       }
@@ -184,14 +194,33 @@ export function createFirebaseAccount(options) {
     async confirmVerification() {
       if (!pending) throw new AccountError('SIGNED_OUT');
       const fresh = await refresh(pending.refreshToken);
-      if (!await emailVerified(fresh.idToken)) throw new AccountError('EMAIL_NOT_VERIFIED');
-      const account = { uid: pending.uid, email: pending.email };
+      const profile = await lookupProfile(fresh.idToken);
+      if (!profile.verified) throw new AccountError('EMAIL_NOT_VERIFIED');
+      const account = { uid: pending.uid, email: pending.email, nickname: profile.nickname };
       await saveSession({ ...account, refreshToken: fresh.refreshToken }, fresh.idToken, fresh.expiresIn);
       return account;
     },
 
     async resetPassword(rawEmail) {
       await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email: normalizeEmail(rawEmail) });
+    },
+
+    async setNickname(raw) {
+      const nickname = normalizeNickname(raw, true);
+      const user = await idToken();
+      await auth('update', nickname ? { idToken: user.idToken, displayName: nickname, returnSecureToken: false } : { idToken: user.idToken, deleteAttribute: ['DISPLAY_NAME'], returnSecureToken: false });
+      const session = parseSession(await store.get());
+      if (session) await store.set(JSON.stringify({ ...session, nickname }));
+      return nickname;
+    },
+
+    async refreshProfile() {
+      const user = await idToken();
+      const profile = await lookupProfile(user.idToken);
+      const session = parseSession(await store.get());
+      if (!session) return null;
+      if (session.nickname !== profile.nickname) await store.set(JSON.stringify({ ...session, nickname: profile.nickname }));
+      return { uid: session.uid, email: session.email, nickname: profile.nickname };
     },
 
     logout: signOutLocally,

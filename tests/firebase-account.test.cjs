@@ -74,8 +74,8 @@ test('an unverified login waits for the letter; confirmation uses a fresh token 
   await assert.rejects(api.confirmVerification(), { code: 'EMAIL_NOT_VERIFIED' });
   assert.equal(store.peek(), null);
   verified = true;
-  assert.deepEqual(await api.confirmVerification(), { uid: 'u1', email: 'a@example.org' });
-  assert.deepEqual(JSON.parse(store.peek()), { uid: 'u1', email: 'a@example.org', refreshToken: 'r2' });
+  assert.deepEqual(await api.confirmVerification(), { uid: 'u1', email: 'a@example.org', nickname: '' });
+  assert.deepEqual(JSON.parse(store.peek()), { uid: 'u1', email: 'a@example.org', nickname: '', refreshToken: 'r2' });
   assert.equal(api.pendingEmail(), null);
 });
 
@@ -88,7 +88,7 @@ test('the saved sign-in survives restarts, refreshes the token once for parallel
   const store = memoryStore();
   await store.set(JSON.stringify({ uid: 'u1', email: 'a@example.org', refreshToken: 'r1' }));
   const { api } = make(fake, store);
-  assert.deepEqual(await api.current(), { uid: 'u1', email: 'a@example.org' });
+  assert.deepEqual(await api.current(), { uid: 'u1', email: 'a@example.org', nickname: '' });
   await Promise.all([api.history.list(), api.history.list(), api.history.list()]);
   assert.equal(refreshes, 1);
   const reads = fake.calls.filter(c => c.url.includes('/history'));
@@ -151,4 +151,44 @@ test('the verification letter language follows the site language', async () => {
   const api = createFirebaseAccount({ apiKey: 'key', projectId: 'proj', endpoints, store: memoryStore(), fetch: fake.fetch, locale: () => lang });
   await api.register('a@example.org', 'secret-123', 'secret-123');
   assert.equal(fake.calls[1].headers['X-Firebase-Locale'], 'en');
+});
+
+test('a nickname is optional at sign-up, saved in the Firebase profile, and comes back on sign-in', async () => {
+  const fake = fakeFirebase([
+    ['accounts:signUp', call => json(200, { localId: 'u1', email: call.body.email, displayName: call.body.displayName, idToken: 'id1', refreshToken: 'r1' })],
+    ['accounts:sendOobCode', () => json(200, {})],
+    ['accounts:signInWithPassword', () => json(200, { localId: 'u1', email: 'a@example.org', idToken: 'id2', refreshToken: 'r2', expiresIn: '3600' })],
+    ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: 'Kinoman' }] })],
+  ]);
+  const { api, store } = make(fake);
+  await api.register('a@example.org', 'secret-123', 'secret-123', '  Kinoman  ');
+  assert.equal(fake.calls[0].body.displayName, 'Kinoman');
+  await api.register('b@example.org', 'secret-123', 'secret-123', '');
+  assert.equal('displayName' in fake.calls[2].body, false);
+  assert.deepEqual(await api.login('a@example.org', 'secret-123'), { status: 'signed-in', account: { uid: 'u1', email: 'a@example.org', nickname: 'Kinoman' } });
+  assert.equal(JSON.parse(store.peek()).nickname, 'Kinoman');
+  assert.equal((await api.current()).nickname, 'Kinoman');
+});
+
+test('a nickname can be changed, cleared and refreshed from another device; bad nicknames are refused', async () => {
+  let remote = 'Old name';
+  const fake = fakeFirebase([
+    ['/token', () => json(200, { id_token: 'tok', refresh_token: 'r1', user_id: 'u1', expires_in: '3600' })],
+    ['accounts:update', call => { remote = call.body.deleteAttribute ? '' : call.body.displayName; return json(200, { localId: 'u1' }); }],
+    ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: remote || undefined }] })],
+  ]);
+  const store = memoryStore();
+  await store.set(JSON.stringify({ uid: 'u1', email: 'a@example.org', refreshToken: 'r1' }));
+  const { api } = make(fake, store);
+  assert.equal((await api.current()).nickname, '');
+  assert.equal(await api.setNickname(' Айбек   007 '), 'Айбек 007');
+  assert.equal(remote, 'Айбек 007');
+  assert.equal((await api.current()).nickname, 'Айбек 007');
+  remote = 'Changed elsewhere';
+  assert.deepEqual(await api.refreshProfile(), { uid: 'u1', email: 'a@example.org', nickname: 'Changed elsewhere' });
+  assert.equal((await api.current()).nickname, 'Changed elsewhere');
+  assert.equal(await api.setNickname(''), '');
+  assert.deepEqual(fake.calls.at(-1).body.deleteAttribute, ['DISPLAY_NAME']);
+  for (const bad of ['A', 'x'.repeat(25), '<b>hi</b>', 'bell\u0007x']) await assert.rejects(api.setNickname(bad), { code: 'NICKNAME_INVALID' });
+  await assert.rejects(api.register('c@example.org', 'secret-123', 'secret-123', 'Z'), { code: 'NICKNAME_INVALID' });
 });
