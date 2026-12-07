@@ -153,8 +153,24 @@ test('the verification letter language follows the site language', async () => {
   assert.equal(fake.calls[1].headers['X-Firebase-Locale'], 'en');
 });
 
-test('a nickname is optional at sign-up, saved in the Firebase profile, and comes back on sign-in', async () => {
+function nicknameDb(initial = {}) {
+  const db = new Map(Object.entries(initial));
+  const keyOf = (url) => decodeURIComponent(url.split('/documents/nicknames/')[1].split('?')[0]);
+  const routes = [
+    ['/documents/nicknames/', call => { const owner = db.get(keyOf(call.url)); return owner ? json(200, { fields: { uid: { stringValue: owner } } }) : json(404, { error: { status: 'NOT_FOUND' } }); }],
+    ['/documents:commit', call => {
+      for (const w of call.body.writes) if (w.update && w.currentDocument?.exists === false && db.has(keyOf(w.update.name))) return json(409, { error: { status: 'ALREADY_EXISTS' } });
+      for (const w of call.body.writes) { if (w.update) db.set(keyOf(w.update.name), w.update.fields.uid.stringValue); if (w.delete) db.delete(keyOf(w.delete)); }
+      return json(200, {});
+    }],
+  ];
+  return { db, routes };
+}
+
+test('a free nickname can be given at sign-up; a taken or reserved one is refused before the account is created', async () => {
+  const { db, routes } = nicknameDb({ busy: 'other' });
   const fake = fakeFirebase([
+    ...routes,
     ['accounts:signUp', call => json(200, { localId: 'u1', email: call.body.email, displayName: call.body.displayName, idToken: 'id1', refreshToken: 'r1' })],
     ['accounts:sendOobCode', () => json(200, {})],
     ['accounts:signInWithPassword', () => json(200, { localId: 'u1', email: 'a@example.org', idToken: 'id2', refreshToken: 'r2', expiresIn: '3600' })],
@@ -162,33 +178,82 @@ test('a nickname is optional at sign-up, saved in the Firebase profile, and come
   ]);
   const { api, store } = make(fake);
   await api.register('a@example.org', 'secret-123', 'secret-123', '  Kinoman  ');
-  assert.equal(fake.calls[0].body.displayName, 'Kinoman');
-  await api.register('b@example.org', 'secret-123', 'secret-123', '');
-  assert.equal('displayName' in fake.calls[2].body, false);
+  assert.equal(fake.calls.find(c => c.url.includes('accounts:signUp')).body.displayName, 'Kinoman');
+  const before = fake.calls.length;
+  await assert.rejects(api.register('b@example.org', 'secret-123', 'secret-123', 'BUSY'), { code: 'NICKNAME_TAKEN' });
+  await assert.rejects(api.register('c@example.org', 'secret-123', 'secret-123', 'Гость'), { code: 'NICKNAME_TAKEN' });
+  assert.equal(fake.calls.slice(before).some(c => c.url.includes('accounts:signUp')), false);
   assert.deepEqual(await api.login('a@example.org', 'secret-123'), { status: 'signed-in', account: { uid: 'u1', email: 'a@example.org', nickname: 'Kinoman' } });
   assert.equal(JSON.parse(store.peek()).nickname, 'Kinoman');
-  assert.equal((await api.current()).nickname, 'Kinoman');
+  assert.equal(db.get('busy'), 'other');
 });
 
-test('a nickname can be changed, cleared and refreshed from another device; bad nicknames are refused', async () => {
+test('confirming the email reserves the nickname; if someone took it meanwhile the account simply has no nickname', async () => {
+  for (const [initial, expected] of [[{}, 'Kinoman'], [{ kinoman: 'other' }, '']]) {
+    const { db, routes } = nicknameDb(initial);
+    let profileName = 'Kinoman';
+    const fake = fakeFirebase([
+      ['/documents/nicknames/', call => routes[0][1](call)],
+      ...routes.slice(1),
+      ['accounts:signUp', () => json(200, { localId: 'u1', email: 'a@example.org', idToken: 'id1', refreshToken: 'r1' })],
+      ['accounts:sendOobCode', () => json(200, {})],
+      ['/token', () => json(200, { id_token: 'fresh', refresh_token: 'r2', user_id: 'u1', expires_in: '3600' })],
+      ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: profileName }] })],
+      ['accounts:update', call => { if (call.body.deleteAttribute) profileName = ''; return json(200, {}); }],
+    ]);
+    const { api } = make(fake);
+    if (initial.kinoman) db.delete('kinoman');
+    await api.register('a@example.org', 'secret-123', 'secret-123', 'Kinoman');
+    if (initial.kinoman) db.set('kinoman', 'other');
+    assert.equal((await api.confirmVerification()).nickname, expected);
+    assert.equal(db.get('kinoman'), expected ? 'u1' : 'other');
+  }
+});
+
+test('changing the nickname reserves the new one and frees the old one; taken names and other people are protected', async () => {
   let remote = 'Old name';
+  const { db, routes } = nicknameDb({ 'old name': 'u1', busy: 'other' });
   const fake = fakeFirebase([
+    ...routes,
     ['/token', () => json(200, { id_token: 'tok', refresh_token: 'r1', user_id: 'u1', expires_in: '3600' })],
     ['accounts:update', call => { remote = call.body.deleteAttribute ? '' : call.body.displayName; return json(200, { localId: 'u1' }); }],
     ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: remote || undefined }] })],
   ]);
   const store = memoryStore();
+  await store.set(JSON.stringify({ uid: 'u1', email: 'a@example.org', nickname: 'Old name', refreshToken: 'r1' }));
+  const { api } = make(fake, store);
+  assert.equal(await api.setNickname(' Айбек   007 '), 'Айбек 007');
+  assert.equal(db.get('айбек 007'), 'u1');
+  assert.equal(db.has('old name'), false);
+  assert.equal(remote, 'Айбек 007');
+  const commits = fake.calls.filter(c => c.url.includes(':commit')).length;
+  assert.equal(await api.setNickname('АЙБЕК 007'), 'АЙБЕК 007');
+  assert.equal(fake.calls.filter(c => c.url.includes(':commit')).length, commits);
+  await assert.rejects(api.setNickname('BUSY'), { code: 'NICKNAME_TAKEN' });
+  assert.equal(db.get('busy'), 'other');
+  assert.equal(remote, 'АЙБЕК 007');
+  assert.equal(await api.isNameTaken('busy'), true);
+  assert.equal(await api.isNameTaken('айбек 007'), false);
+  assert.equal(await api.isNameTaken('Свободное имя'), false);
+  assert.equal(await api.isNameTaken('Гость'), false);
+  assert.equal(await api.isNameTaken('x'.repeat(40)), false);
+  assert.equal(await api.setNickname(''), '');
+  assert.equal(db.has('айбек 007'), false);
+  assert.deepEqual(fake.calls.filter(c => c.url.includes('accounts:update')).at(-1).body.deleteAttribute, ['DISPLAY_NAME']);
+  for (const bad of ['A', 'x'.repeat(25), '<b>hi</b>', 'a/b', '..', '__x__', 'bell\u0007x']) await assert.rejects(api.setNickname(bad), { code: 'NICKNAME_INVALID' });
+});
+
+test('a nickname set before uniqueness existed is reserved on the next profile refresh', async () => {
+  const { db, routes } = nicknameDb({});
+  const fake = fakeFirebase([
+    ...routes,
+    ['/token', () => json(200, { id_token: 'tok', refresh_token: 'r1', user_id: 'u1', expires_in: '3600' })],
+    ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: 'Legacy Name' }] })],
+  ]);
+  const store = memoryStore();
   await store.set(JSON.stringify({ uid: 'u1', email: 'a@example.org', refreshToken: 'r1' }));
   const { api } = make(fake, store);
-  assert.equal((await api.current()).nickname, '');
-  assert.equal(await api.setNickname(' Айбек   007 '), 'Айбек 007');
-  assert.equal(remote, 'Айбек 007');
-  assert.equal((await api.current()).nickname, 'Айбек 007');
-  remote = 'Changed elsewhere';
-  assert.deepEqual(await api.refreshProfile(), { uid: 'u1', email: 'a@example.org', nickname: 'Changed elsewhere' });
-  assert.equal((await api.current()).nickname, 'Changed elsewhere');
-  assert.equal(await api.setNickname(''), '');
-  assert.deepEqual(fake.calls.at(-1).body.deleteAttribute, ['DISPLAY_NAME']);
-  for (const bad of ['A', 'x'.repeat(25), '<b>hi</b>', 'bell\u0007x']) await assert.rejects(api.setNickname(bad), { code: 'NICKNAME_INVALID' });
-  await assert.rejects(api.register('c@example.org', 'secret-123', 'secret-123', 'Z'), { code: 'NICKNAME_INVALID' });
+  assert.equal((await api.refreshProfile()).nickname, 'Legacy Name');
+  assert.equal(db.get('legacy name'), 'u1');
+  assert.equal(await createFirebaseAccount({ apiKey: 'k', projectId: 'p', endpoints, store: memoryStore(), fetch: fake.fetch }).isNameTaken('LEGACY name'), true);
 });

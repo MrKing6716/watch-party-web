@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RelayClient } from '../net/RelayClient';
 import { errorText, t, useLang } from '../i18n';
 import SiteHeader from '../SiteHeader.web';
-import { account } from '../account/AccountApi';
+import { account, onAccountChange } from '../account/AccountApi';
 
 export default function LobbyScreen({ onEnter, onNavigate }) {
   useLang();
@@ -10,24 +10,37 @@ export default function LobbyScreen({ onEnter, onNavigate }) {
   const [roomCode, setRoomCode] = useState(() => new URLSearchParams(location.search).get('room')?.slice(0, 8).toUpperCase() || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [lockedNick, setLockedNick] = useState('');
   const pending = useRef(null);
-  const nameTouched = useRef(false);
   const disposed = useRef(false);
   useEffect(() => { disposed.current = false; return () => { disposed.current = true; pending.current?.close(); }; }, []);
   useEffect(() => {
     let alive = true;
-    const applyNickname = (found) => { if (alive && found?.nickname && !nameTouched.current) setName(found.nickname); };
-    account.current().then(found => { applyNickname(found); if (found) return account.refreshProfile().then(applyNickname); }).catch(() => {});
-    return () => { alive = false; };
+    const applyNickname = (found) => {
+      if (!alive) return;
+      setLockedNick(found?.nickname || '');
+      if (found?.nickname) setName(found.nickname);
+    };
+    const recheck = () => account.current().then(applyNickname).catch(() => {});
+    account.current().then(found => { applyNickname(found); if (found) return account.refreshProfile().then(applyNickname, recheck); }).catch(() => {});
+    const stop = onAccountChange(recheck);
+    return () => { alive = false; stop(); };
   }, []);
 
   async function enter(join) {
     if (busy) return;
     const code = roomCode.trim().toUpperCase();
     if (join && !/^[A-Z0-9]{4,8}$/.test(code)) { setError(t('lobby.errCode')); return; }
-    const finalName = name.trim() || (join ? t('role.guest') : t('role.host'));
+    if (!lockedNick && name.trim()) {
+      setError(''); setBusy(true);
+      let taken = false;
+      try { taken = await account.isNameTaken(name); } catch { taken = false; }
+      if (disposed.current) return;
+      if (taken) { setBusy(false); setError(t('lobby.nameTaken')); return; }
+    }
+    const finalName = lockedNick || name.trim() || (join ? t('role.guest') : t('role.host'));
     setError(''); setBusy(true);
-    try { localStorage.setItem('wp:name', finalName); } catch { }
+    if (!lockedNick) { try { localStorage.setItem('wp:name', finalName); } catch { } }
     const relay = new RelayClient();
     pending.current = relay;
     try {
@@ -65,7 +78,8 @@ export default function LobbyScreen({ onEnter, onNavigate }) {
       <section className="entry-card" aria-label={t('lobby.entry')}>
         <h2>{t('lobby.entryTitle')}</h2><p>{t('lobby.entryText1')}<br />{t('lobby.entryText2')}</p>
         <label htmlFor="viewer-name">{t('lobby.name')}</label>
-        <input id="viewer-name" placeholder={t('lobby.namePlaceholder')} autoComplete="nickname" maxLength={24} value={name} onChange={e => { nameTouched.current = true; setName(e.target.value); }} disabled={busy} />
+        <input id="viewer-name" placeholder={t('lobby.namePlaceholder')} autoComplete="nickname" maxLength={24} value={name} onChange={e => setName(e.target.value)} disabled={busy || !!lockedNick} aria-describedby={lockedNick ? 'name-locked' : undefined} />
+        {lockedNick && <p className="name-hint" id="name-locked">{t('lobby.nameLocked')}</p>}
         <button className="primary-button" disabled={busy} onClick={() => enter(false)}>{t('lobby.create')}</button>
         <form className="entry-divider" onSubmit={e => { e.preventDefault(); enter(true); }}>
           <label htmlFor="room-code">{t('lobby.codeLabel')}</label>

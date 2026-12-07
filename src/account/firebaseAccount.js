@@ -25,8 +25,15 @@ export function normalizeNickname(raw, optional = false) {
   const nickname = String(raw || '').replace(/\s+/g, ' ').trim();
   if (!nickname && optional) return '';
   const length = [...nickname].length;
-  if (length < 2 || length > 24 || /[\u0000-\u001f\u007f<>]/.test(nickname)) throw new AccountError('NICKNAME_INVALID', 'Ник должен быть от 2 до 24 символов.');
+  if (length < 2 || length > 24 || /[\u0000-\u001f\u007f<>/]/.test(nickname) || /^\.+$/.test(nickname) || /^__.*__$/.test(nickname)) throw new AccountError('NICKNAME_INVALID', 'Ник должен быть от 2 до 24 символов, без < > и /.');
+  if (RESERVED_NICKNAMES.has(nicknameKey(nickname))) throw new AccountError('NICKNAME_TAKEN', 'Этот ник уже занят. Выберите другой.');
   return nickname;
+}
+
+const RESERVED_NICKNAMES = new Set(['гость', 'хост', 'guest', 'host', 'конок', 'алып баруучу', 'администратор', 'admin', 'administrator', 'модератор', 'moderator']);
+
+export function nicknameKey(nickname) {
+  return String(nickname).replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 function parseSession(raw) {
@@ -144,6 +151,56 @@ export function createFirebaseAccount(options) {
     }
   }
 
+  const nicknameName = (key) => databasePath + '/documents/nicknames/' + key;
+
+  async function nicknameOwner(key) {
+    const { status, data } = await send(endpoints.firestore + '/' + databasePath + '/documents/nicknames/' + encodeURIComponent(key), { method: 'GET' });
+    if (status === 404) return null;
+    if (status >= 200 && status < 300) return String(data.fields?.uid?.stringValue || '') || null;
+    throw new AccountError('NICKNAME_CHECK_FAILED', 'Не удалось проверить ник. Попробуйте ещё раз.');
+  }
+
+  async function writeNicknames(user, writes) {
+    if (!writes.length) return;
+    const { status, data } = await send(endpoints.firestore + '/' + databasePath + '/documents:commit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user.idToken }, body: JSON.stringify({ writes }),
+    });
+    if (status >= 200 && status < 300) return;
+    const message = String(data?.error?.status || '') + ' ' + String(data?.error?.message || '');
+    if (status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/i.test(message)) throw new AccountError('NICKNAME_TAKEN', 'Этот ник уже занят. Выберите другой.');
+    if (status === 403) throw new AccountError('NICKNAME_DENIED', 'Сервер не разрешил сохранить ник. Если вы недавно подтвердили почту, выйдите и войдите снова.');
+    throw new AccountError('NICKNAME_CHECK_FAILED', 'Не удалось проверить ник. Попробуйте ещё раз.');
+  }
+
+  const reserveWrite = (uid, nickname) => ({ update: { name: nicknameName(nicknameKey(nickname)), fields: { uid: { stringValue: uid }, nickname: { stringValue: nickname } } }, currentDocument: { exists: false } });
+  const releaseWrite = (nickname) => ({ delete: nicknameName(nicknameKey(nickname)) });
+
+  async function ownNickname(user, nickname) {
+    if (!nickname) return '';
+    try {
+      const owner = await nicknameOwner(nicknameKey(nickname));
+      if (owner === user.uid) return nickname;
+      if (owner) return '';
+      await writeNicknames(user, [reserveWrite(user.uid, nickname)]);
+      return nickname;
+    } catch (problem) {
+      if (problem instanceof AccountError && problem.code === 'NICKNAME_TAKEN') return '';
+      return nickname;
+    }
+  }
+
+  async function claimNickname(user, nickname, previous) {
+    const sameKey = previous && nicknameKey(previous) === nicknameKey(nickname);
+    const writes = [];
+    if (nickname && !sameKey) {
+      const owner = await nicknameOwner(nicknameKey(nickname));
+      if (owner && owner !== user.uid) throw new AccountError('NICKNAME_TAKEN', 'Этот ник уже занят. Выберите другой.');
+      if (!owner) writes.push(reserveWrite(user.uid, nickname));
+    }
+    if (previous && !sameKey && (await nicknameOwner(nicknameKey(previous))) === user.uid) writes.push(releaseWrite(previous));
+    await writeNicknames(user, writes);
+  }
+
   const historyPath = (uid) => databasePath + '/documents/users/' + encodeURIComponent(uid) + '/history';
 
   async function clearHistory(token) {
@@ -163,6 +220,7 @@ export function createFirebaseAccount(options) {
       const email = normalizeEmail(rawEmail);
       validateNewPassword(password, repeat);
       const nickname = normalizeNickname(rawNickname, true);
+      if (nickname && await nicknameOwner(nicknameKey(nickname))) throw new AccountError('NICKNAME_TAKEN', 'Этот ник уже занят. Выберите другой.');
       const data = await auth('signUp', nickname ? { email, password, displayName: nickname, returnSecureToken: true } : { email, password, returnSecureToken: true });
       pending = { uid: String(data.localId), email: String(data.email || email), nickname, idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
       await auth('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: pending.idToken });
@@ -174,7 +232,7 @@ export function createFirebaseAccount(options) {
       if (!password) throw new AccountError('MISSING_PASSWORD');
       const data = await auth('signInWithPassword', { email, password, returnSecureToken: true });
       const profile = await lookupProfile(String(data.idToken));
-      const account = { uid: String(data.localId), email: String(data.email || email), nickname: profile.nickname };
+      const account = { uid: String(data.localId), email: String(data.email || email), nickname: profile.verified ? await ownNickname({ uid: String(data.localId), idToken: String(data.idToken) }, profile.nickname) : profile.nickname };
       if (!profile.verified) {
         pending = { ...account, idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
         return { status: 'verify-email', email: account.email };
@@ -196,7 +254,16 @@ export function createFirebaseAccount(options) {
       const fresh = await refresh(pending.refreshToken);
       const profile = await lookupProfile(fresh.idToken);
       if (!profile.verified) throw new AccountError('EMAIL_NOT_VERIFIED');
-      const account = { uid: pending.uid, email: pending.email, nickname: profile.nickname };
+      let nickname = profile.nickname;
+      if (nickname) {
+        try { await claimNickname({ uid: pending.uid, idToken: fresh.idToken }, nickname, ''); }
+        catch (problem) {
+          if (!(problem instanceof AccountError) || problem.code !== 'NICKNAME_TAKEN') throw problem;
+          await auth('update', { idToken: fresh.idToken, deleteAttribute: ['DISPLAY_NAME'], returnSecureToken: false });
+          nickname = '';
+        }
+      }
+      const account = { uid: pending.uid, email: pending.email, nickname };
       await saveSession({ ...account, refreshToken: fresh.refreshToken }, fresh.idToken, fresh.expiresIn);
       return account;
     },
@@ -208,6 +275,8 @@ export function createFirebaseAccount(options) {
     async setNickname(raw) {
       const nickname = normalizeNickname(raw, true);
       const user = await idToken();
+      const before = parseSession(await store.get());
+      await claimNickname(user, nickname, before?.nickname || '');
       await auth('update', nickname ? { idToken: user.idToken, displayName: nickname, returnSecureToken: false } : { idToken: user.idToken, deleteAttribute: ['DISPLAY_NAME'], returnSecureToken: false });
       const session = parseSession(await store.get());
       if (session) await store.set(JSON.stringify({ ...session, nickname }));
@@ -219,8 +288,20 @@ export function createFirebaseAccount(options) {
       const profile = await lookupProfile(user.idToken);
       const session = parseSession(await store.get());
       if (!session) return null;
+      profile.nickname = await ownNickname(user, profile.nickname);
       if (session.nickname !== profile.nickname) await store.set(JSON.stringify({ ...session, nickname: profile.nickname }));
       return { uid: session.uid, email: session.email, nickname: profile.nickname };
+    },
+
+    async isNameTaken(rawName) {
+      let nickname;
+      try { nickname = normalizeNickname(rawName, true); }
+      catch { return false; }
+      if (!nickname) return false;
+      const owner = await nicknameOwner(nicknameKey(nickname));
+      if (!owner) return false;
+      const session = parseSession(await store.get());
+      return owner !== session?.uid;
     },
 
     logout: signOutLocally,
@@ -231,6 +312,10 @@ export function createFirebaseAccount(options) {
       if (!password) throw new AccountError('MISSING_PASSWORD');
       const data = await auth('signInWithPassword', { email: session.email, password, returnSecureToken: true });
       const token = { uid: String(data.localId), idToken: String(data.idToken) };
+      if (session.nickname) {
+        try { if ((await nicknameOwner(nicknameKey(session.nickname))) === token.uid) await writeNicknames(token, [releaseWrite(session.nickname)]); }
+        catch (problem) { if (!(problem instanceof AccountError) || !['NICKNAME_DENIED', 'NICKNAME_CHECK_FAILED'].includes(problem.code)) throw problem; }
+      }
       try { await clearHistory(token); }
       catch (problem) { if (!(problem instanceof AccountError) || !['HISTORY_UNAVAILABLE', 'HISTORY_DENIED'].includes(problem.code)) throw problem; }
       await auth('delete', { idToken: token.idToken });
