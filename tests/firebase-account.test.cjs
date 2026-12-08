@@ -23,14 +23,15 @@ const make = (fake, store = memoryStore(), now = () => 1_000_000) => ({ store, a
 
 test('registration creates the user, sends a verification letter in the site language and does not sign in yet', async () => {
   const fake = fakeFirebase([
+    ['/documents/nicknames/', () => json(404, {})],
     ['accounts:signUp', () => json(200, { localId: 'u1', email: 'anna@example.org', idToken: 'id1', refreshToken: 'r1', expiresIn: '3600' })],
     ['accounts:sendOobCode', () => json(200, { email: 'anna@example.org' })],
   ]);
   const { api, store } = make(fake);
-  assert.deepEqual(await api.register('  anna@example.org ', 'secret-123', 'secret-123'), { status: 'verify-email', email: 'anna@example.org' });
-  assert.equal(fake.calls[0].body.email, 'anna@example.org');
-  assert.deepEqual(fake.calls[1].body, { requestType: 'VERIFY_EMAIL', idToken: 'id1' });
-  assert.equal(fake.calls[1].headers['X-Firebase-Locale'], 'ru');
+  assert.deepEqual(await api.register('  anna@example.org ', 'secret-123', 'secret-123', 'Anna'), { status: 'verify-email', email: 'anna@example.org' });
+  assert.equal(fake.calls.find(c => c.url.includes('accounts:signUp')).body.email, 'anna@example.org');
+  assert.deepEqual(fake.calls.find(c => c.url.includes('accounts:sendOobCode')).body, { requestType: 'VERIFY_EMAIL', idToken: 'id1' });
+  assert.equal(fake.calls.find(c => c.url.includes('accounts:sendOobCode')).headers['X-Firebase-Locale'], 'ru');
   assert.equal(store.peek(), null);
   assert.equal(await api.current(), null);
   assert.equal(api.pendingEmail(), 'anna@example.org');
@@ -42,6 +43,8 @@ test('bad input is rejected before any request', async () => {
   await assert.rejects(api.register('not-an-email', 'secret-123', 'secret-123'), { code: 'INVALID_EMAIL' });
   await assert.rejects(api.register('a@example.org', 'short', 'short'), { code: 'WEAK_PASSWORD' });
   await assert.rejects(api.register('a@example.org', 'secret-123', 'secret-124'), { code: 'PASSWORD_MISMATCH' });
+  await assert.rejects(api.register('a@example.org', 'secret-123', 'secret-123'), { code: 'NICKNAME_REQUIRED' });
+  await assert.rejects(api.register('a@example.org', 'secret-123', 'secret-123', '   '), { code: 'NICKNAME_REQUIRED' });
   await assert.rejects(api.login('a@example.org', ''), { code: 'MISSING_PASSWORD' });
   assert.equal(fake.calls.length, 0);
 });
@@ -144,13 +147,14 @@ test('missing Firestore setup is reported as "not configured", not as a crash', 
 
 test('the verification letter language follows the site language', async () => {
   const fake = fakeFirebase([
+    ['/documents/nicknames/', () => json(404, {})],
     ['accounts:signUp', () => json(200, { localId: 'u1', email: 'a@example.org', idToken: 'id1', refreshToken: 'r1' })],
     ['accounts:sendOobCode', () => json(200, {})],
   ]);
   let lang = 'en';
   const api = createFirebaseAccount({ apiKey: 'key', projectId: 'proj', endpoints, store: memoryStore(), fetch: fake.fetch, locale: () => lang });
-  await api.register('a@example.org', 'secret-123', 'secret-123');
-  assert.equal(fake.calls[1].headers['X-Firebase-Locale'], 'en');
+  await api.register('a@example.org', 'secret-123', 'secret-123', 'Anna');
+  assert.equal(fake.calls.find(c => c.url.includes('accounts:sendOobCode')).headers['X-Firebase-Locale'], 'en');
 });
 
 function nicknameDb(initial = {}) {
@@ -256,4 +260,33 @@ test('a nickname set before uniqueness existed is reserved on the next profile r
   assert.equal((await api.refreshProfile()).nickname, 'Legacy Name');
   assert.equal(db.get('legacy name'), 'u1');
   assert.equal(await createFirebaseAccount({ apiKey: 'k', projectId: 'p', endpoints, store: memoryStore(), fetch: fake.fetch }).isNameTaken('LEGACY name'), true);
+});
+
+test('Google sign-in: a new account starts without a nickname, a returning one keeps its reserved nickname', async () => {
+  const { db, routes } = nicknameDb({ kinoman: 'g1' });
+  let newUser = true;
+  const updates = [];
+  const fake = fakeFirebase([
+    ...routes,
+    ['accounts:signInWithIdp', call => { assert.match(call.body.postBody, /^id_token=google-token&providerId=google\.com$/); return json(200, { localId: 'g1', email: 'g@gmail.com', displayName: newUser ? 'Real Name' : 'Kinoman', idToken: 'gid', refreshToken: 'gr', expiresIn: '3600', isNewUser: newUser }); }],
+    ['accounts:update', call => { updates.push(call.body); return json(200, {}); }],
+    ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: newUser ? undefined : 'Kinoman' }] })],
+  ]);
+  const { api, store } = make(fake);
+  assert.deepEqual(await api.signInWithGoogle('google-token'), { status: 'signed-in', account: { uid: 'g1', email: 'g@gmail.com', nickname: '' } });
+  assert.deepEqual(updates[0].deleteAttribute, ['DISPLAY_NAME']);
+  assert.equal(JSON.parse(store.peek()).refreshToken, 'gr');
+  assert.equal(await api.getIdToken(), 'gid');
+  newUser = false;
+  assert.equal((await api.signInWithGoogle('google-token')).account.nickname, 'Kinoman');
+  assert.equal(updates.length, 1);
+  assert.equal(db.get('kinoman'), 'g1');
+});
+
+test('Google sign-in refuses an email that already has a password account, and empty tokens', async () => {
+  const fake = fakeFirebase([['accounts:signInWithIdp', () => json(200, { needConfirmation: true, email: 'a@example.org' })]]);
+  const { api, store } = make(fake);
+  await assert.rejects(api.signInWithGoogle('google-token'), { code: 'GOOGLE_EMAIL_EXISTS' });
+  await assert.rejects(api.signInWithGoogle(''), { code: 'GOOGLE_FAILED' });
+  assert.equal(store.peek(), null);
 });

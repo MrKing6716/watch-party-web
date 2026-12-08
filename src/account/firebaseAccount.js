@@ -5,7 +5,7 @@ export class AccountError extends Error {
 
 const HISTORY_LIMIT = 200;
 const MIN_PASSWORD = 8;
-const KNOWN_AUTH_CODES = new Set(['EMAIL_EXISTS', 'INVALID_EMAIL', 'MISSING_EMAIL', 'MISSING_PASSWORD', 'WEAK_PASSWORD', 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS', 'INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND', 'USER_DISABLED', 'USER_NOT_FOUND', 'TOO_MANY_ATTEMPTS_TRY_LATER', 'OPERATION_NOT_ALLOWED', 'CONFIGURATION_NOT_FOUND', 'TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'INVALID_ID_TOKEN', 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN']);
+const KNOWN_AUTH_CODES = new Set(['INVALID_IDP_RESPONSE', 'FEDERATED_USER_ID_ALREADY_LINKED', 'EMAIL_EXISTS', 'INVALID_EMAIL', 'MISSING_EMAIL', 'MISSING_PASSWORD', 'WEAK_PASSWORD', 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS', 'INVALID_LOGIN_CREDENTIALS', 'INVALID_PASSWORD', 'EMAIL_NOT_FOUND', 'USER_DISABLED', 'USER_NOT_FOUND', 'TOO_MANY_ATTEMPTS_TRY_LATER', 'OPERATION_NOT_ALLOWED', 'CONFIGURATION_NOT_FOUND', 'TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'INVALID_ID_TOKEN', 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN']);
 const SESSION_GONE = new Set(['TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'USER_DISABLED', 'USER_NOT_FOUND', 'INVALID_ID_TOKEN']);
 
 export function normalizeEmail(raw) {
@@ -219,7 +219,8 @@ export function createFirebaseAccount(options) {
     async register(rawEmail, password, repeat, rawNickname) {
       const email = normalizeEmail(rawEmail);
       validateNewPassword(password, repeat);
-      const nickname = normalizeNickname(rawNickname, true);
+      if (!String(rawNickname || '').trim()) throw new AccountError('NICKNAME_REQUIRED', 'Придумайте ник.');
+      const nickname = normalizeNickname(rawNickname);
       if (nickname && await nicknameOwner(nicknameKey(nickname))) throw new AccountError('NICKNAME_TAKEN', 'Этот ник уже занят. Выберите другой.');
       const data = await auth('signUp', nickname ? { email, password, displayName: nickname, returnSecureToken: true } : { email, password, returnSecureToken: true });
       pending = { uid: String(data.localId), email: String(data.email || email), nickname, idToken: String(data.idToken), refreshToken: String(data.refreshToken) };
@@ -239,6 +240,23 @@ export function createFirebaseAccount(options) {
       }
       await saveSession({ ...account, refreshToken: String(data.refreshToken) }, String(data.idToken), Number(data.expiresIn) || 3600);
       return { status: 'signed-in', account };
+    },
+
+    async signInWithGoogle(googleIdToken) {
+      if (typeof googleIdToken !== 'string' || !googleIdToken || googleIdToken.length > 8192) throw new AccountError('GOOGLE_FAILED', 'Не удалось войти через Google.');
+      const data = await auth('signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(googleIdToken) + '&providerId=google.com', requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true });
+      if (data.needConfirmation) throw new AccountError('GOOGLE_EMAIL_EXISTS', 'Эта почта уже зарегистрирована с паролем. Войдите по почте.');
+      if (!data.localId || !data.idToken || !data.refreshToken) throw new AccountError('GOOGLE_FAILED', 'Не удалось войти через Google.');
+      const user = { uid: String(data.localId), idToken: String(data.idToken) };
+      if (data.isNewUser && data.displayName) await auth('update', { idToken: user.idToken, deleteAttribute: ['DISPLAY_NAME'], returnSecureToken: false });
+      const nickname = data.isNewUser ? '' : await ownNickname(user, (await lookupProfile(user.idToken)).nickname);
+      const account = { uid: user.uid, email: String(data.email || ''), nickname };
+      await saveSession({ ...account, refreshToken: String(data.refreshToken) }, user.idToken, Number(data.expiresIn) || 3600);
+      return { status: 'signed-in', account };
+    },
+
+    async getIdToken() {
+      return (await idToken()).idToken;
     },
 
     pendingEmail: () => pending?.email || null,

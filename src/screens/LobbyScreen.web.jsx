@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RelayClient } from '../net/RelayClient';
+import { RelayClient, relayError } from '../net/RelayClient';
 import { errorText, t, useLang } from '../i18n';
 import SiteHeader from '../SiteHeader.web';
 import { account, onAccountChange } from '../account/AccountApi';
@@ -53,7 +53,7 @@ export default function LobbyScreen({ onEnter, onNavigate }) {
             clearTimeout(timer); unsubscribe();
             resolve({ roomCode: message.room, isHost: message.type === 'created', myName: finalName, initialNames: message.names,
               initialState: message.type === 'joined' ? message.state : { url: '', kind: null, playing: false, time: 0 } });
-          } else if (message.type === 'error') { clearTimeout(timer); unsubscribe(); reject(new Error(message.message)); }
+          } else if (message.type === 'error' || message.type === 'moderation') { clearTimeout(timer); unsubscribe(); reject(relayError(message)); }
         });
         relay.send(join ? { type: 'join', room: code, name: finalName } : { type: 'create', name: finalName });
       });

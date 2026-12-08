@@ -20,7 +20,9 @@ export default function RoomScreen({ relay, session, onLeave }) {
   useLang();
   const { width } = useWindowDimensions();
   const wideLayout = Platform.OS === 'web' && width >= 900;
-  const { roomCode, isHost, myName } = session;
+  const { roomCode, myName } = session;
+  const isHost = session.isHost || !!session.canControl;
+  const moderated = useRef(false);
   const [names, setNames] = useState(session.initialNames);
   const [messages, setMessages] = useState([]);
   const [roomState, setRoomState] = useState(session.initialState);
@@ -57,7 +59,12 @@ export default function RoomScreen({ relay, session, onLeave }) {
           setNames(msg.names);
           break;
         case 'system':
-          appendMessage({ id: nextId(), text: msg.text, system: true });
+          appendMessage({ id: nextId(), text: ['joined', 'left', 'admin-joined', 'admin-left'].includes(msg.code) ? t('sys.' + msg.code, { name: msg.name || '' }) : msg.text, system: true });
+          break;
+        case 'moderation':
+          moderated.current = true;
+          setEnded(true);
+          setNotice(['kicked', 'banned', 'closed'].includes(msg.action) ? t('mod.' + msg.action) : msg.message);
           break;
         case 'video-set':
           setPlayerRevision((value) => value + 1);
@@ -69,7 +76,8 @@ export default function RoomScreen({ relay, session, onLeave }) {
           break;
         case 'host-left':
           setEnded(true);
-          setNotice(t('room.hostLeft'));
+          if (!moderated.current) setNotice(msg.reason === 'admin' ? t('mod.closed') : t('room.hostLeft'));
+          moderated.current = true;
           break;
         default:
           break;
@@ -77,7 +85,7 @@ export default function RoomScreen({ relay, session, onLeave }) {
     });
     const unsubClose = relay.onClose(() => {
       setEnded(true);
-      setNotice(t('room.closed'));
+      if (!moderated.current) setNotice(t('room.closed'));
     });
     return () => {
       unsubMsg();

@@ -1,76 +1,76 @@
 import { DEFAULT_RELAY_URL } from './config';
+import { account } from '../account/AccountApi';
 
-const CONNECT_ATTEMPTS = 6;
-const PER_ATTEMPT_TIMEOUT_MS = 8000;
-const RETRY_DELAY_MS = 2000;
+export const relayError = (message) => Object.assign(new Error(message.message || 'connect-failed'), { code: message.code ? 'relay.' + message.code : message.type === 'moderation' ? 'mod.' + message.action : undefined });
 
 export class RelayClient {
   ws = null;
   messageListeners = new Set();
   closeListeners = new Set();
+  stopped = false;
+  renewal = null;
+  refreshing = false;
 
-  connect() {
-    return new Promise((resolve, reject) => {
-      const tryOnce = (attemptsLeft) => {
-        let settled = false;
-        const ws = new WebSocket(DEFAULT_RELAY_URL);
-
-        const timeoutId = setTimeout(() => {
-          if (settled) return;
-          settled = true;
-          ws.close();
-          if (attemptsLeft > 1) setTimeout(() => tryOnce(attemptsLeft - 1), RETRY_DELAY_MS);
-          else reject(new Error('connect-failed'));
-        }, PER_ATTEMPT_TIMEOUT_MS);
-
-        ws.onopen = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          this.ws = ws;
-          ws.onmessage = (event) => {
-            try {
-              const msg = JSON.parse(event.data);
-              this.messageListeners.forEach((l) => l(msg));
-            } catch {
-            }
-          };
-          ws.onclose = () => {
-            this.closeListeners.forEach((l) => l());
-          };
-          resolve();
-        };
-        ws.onerror = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          if (attemptsLeft > 1) setTimeout(() => tryOnce(attemptsLeft - 1), RETRY_DELAY_MS);
-          else reject(new Error('connect-failed'));
-        };
-      };
-
-      tryOnce(CONNECT_ATTEMPTS);
-    });
-  }
-
-  onMessage(listener) {
-    this.messageListeners.add(listener);
-    return () => this.messageListeners.delete(listener);
-  }
-
-  onClose(listener) {
-    this.closeListeners.add(listener);
-    return () => this.closeListeners.delete(listener);
-  }
-
-  send(msg) {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg));
+  async connect(options = {}) {
+    this.stopped = false;
+    const provider = options.tokenProvider || (() => account.getIdToken());
+    for (let attempt = 0; attempt < 6; attempt++) {
+      if (this.stopped) throw new Error('connect-failed');
+      try { await this.open(provider); return; }
+      catch (problem) {
+        if (this.stopped || (problem instanceof Error && problem.message !== 'connect-failed') || attempt === 5) throw problem;
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
     }
   }
 
-  close() {
-    this.ws?.close();
-    this.ws = null;
+  open(provider) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(DEFAULT_RELAY_URL);
+      this.ws = ws;
+      let settled = false;
+      let timer = setTimeout(() => fail(new Error('connect-failed')), 8000);
+      const fail = (problem) => { if (settled) return; settled = true; clearTimeout(timer); ws.close(); reject(problem); };
+      const authorize = async () => {
+        if (this.refreshing || this.stopped || ws.readyState !== WebSocket.OPEN) return;
+        this.refreshing = true;
+        try {
+          const token = await provider();
+          if (!this.stopped && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'authorize', token }));
+        } catch (problem) {
+          if (!settled) fail(problem);
+          else { this.messageListeners.forEach(listener => listener({ type: 'error', code: 'auth-invalid', message: problem?.message || '' })); ws.close(); }
+        } finally { this.refreshing = false; }
+      };
+      ws.onopen = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fail(Object.assign(new Error('timeout'), { code: 'lobby.errTimeout' })), 25000);
+      };
+      ws.onmessage = event => {
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.type === 'hello') { void authorize(); return; }
+        if (message.type === 'authorized') {
+          this.isAdmin = message.isAdmin === true;
+          if (!settled) { settled = true; clearTimeout(timer); this.renewal = setInterval(() => { void authorize(); }, 25000); resolve(); }
+          return;
+        }
+        if (!settled && (message.type === 'error' || message.type === 'moderation')) { fail(relayError(message)); return; }
+        this.messageListeners.forEach(listener => listener(message));
+      };
+      ws.onerror = () => fail(new Error('connect-failed'));
+      ws.onclose = () => {
+        clearTimeout(timer);
+        if (this.renewal) clearInterval(this.renewal);
+        this.renewal = null;
+        if (!settled) { settled = true; reject(new Error('connect-failed')); }
+        else this.closeListeners.forEach(listener => listener());
+      };
+    });
   }
+
+  onMessage(listener) { this.messageListeners.add(listener); return () => this.messageListeners.delete(listener); }
+  onClose(listener) { this.closeListeners.add(listener); return () => this.closeListeners.delete(listener); }
+  send(message) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message)); }
+  close() { this.stopped = true; if (this.renewal) clearInterval(this.renewal); this.renewal = null; this.ws?.close(); this.ws = null; }
 }
