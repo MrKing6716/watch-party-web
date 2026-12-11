@@ -214,13 +214,7 @@ const ru = {
   'room.saveFailed': 'Не удалось сохранить просмотр. Нажмите «Сохранить просмотр», чтобы повторить.',
   'auth.title': 'Войдите, чтобы смотреть',
   'auth.text': 'Смотреть вместе можно только с аккаунтом: так сохраняются ваш ник и история, а нарушителей можно заблокировать.',
-  'auth.google': 'Продолжить с Google',
-  'auth.or': 'или',
   'auth.email': 'Войти или зарегистрироваться по почте',
-  'auth.googleWaiting': 'Завершите вход в открывшемся браузере и вернитесь сюда.',
-  'accErr.GOOGLE_FAILED': 'Не удалось войти через Google. Попробуйте ещё раз.',
-  'accErr.GOOGLE_EMAIL_EXISTS': 'Эта почта уже зарегистрирована с паролем. Войдите по почте.',
-  'accErr.GOOGLE_UNAVAILABLE': 'Вход через Google здесь недоступен.',
   'accErr.NICKNAME_REQUIRED': 'Придумайте ник.',
   'nick.title': 'Придумайте ник',
   'nick.text': 'Под этим ником вас увидят в комнатах и чате. Он уникален: другой аккаунт не сможет его взять.',
@@ -241,11 +235,6 @@ const ru = {
   'sys.left': '{name} вышел(-ла)',
   'sys.admin-joined': 'Администратор вошёл в комнату.',
   'sys.admin-left': 'Администратор вышел из комнаты.',
-  'gh.title': 'Вход через Google',
-  'gh.text': 'Нажмите кнопку и выберите аккаунт Google. Потом вернитесь в приложение.',
-  'gh.back': 'Вернуться в приложение',
-  'gh.done': 'Готово! Возвращаемся в приложение…',
-  'gh.bad': 'Ссылка для входа неверная. Начните вход из приложения заново.',
 };
 
 const ky = {
@@ -456,13 +445,7 @@ const ky = {
   'room.saveFailed': 'Көрүүнү сактоо мүмкүн болгон жок. Кайталоо үчүн «Көрүүнү сактоо» баскычын басыңыз.',
   'auth.title': 'Көрүү үчүн кириңиз',
   'auth.text': 'Бирге көрүү аккаунт менен гана мүмкүн: ошондо никиңиз жана тарыхыңыз сакталат, ал эми эрежени бузгандарды бөгөттөөгө болот.',
-  'auth.google': 'Google менен улантуу',
-  'auth.or': 'же',
   'auth.email': 'Почта менен кирүү же катталуу',
-  'auth.googleWaiting': 'Ачылган браузерде кирүүнү аяктап, бул жерге кайтыңыз.',
-  'accErr.GOOGLE_FAILED': 'Google аркылуу кирүү мүмкүн болгон жок. Кайра аракет кылыңыз.',
-  'accErr.GOOGLE_EMAIL_EXISTS': 'Бул почта сырсөз менен катталган. Почта аркылуу кириңиз.',
-  'accErr.GOOGLE_UNAVAILABLE': 'Бул жерде Google аркылуу кирүү жеткиликсиз.',
   'accErr.NICKNAME_REQUIRED': 'Ник ойлоп табыңыз.',
   'nick.title': 'Ник ойлоп табыңыз',
   'nick.text': 'Бөлмөлөрдө жана чатта сизди ушул ник менен көрүшөт. Ал уникалдуу: башка аккаунт аны ала албайт.',
@@ -483,11 +466,6 @@ const ky = {
   'sys.left': '{name} чыгып кетти',
   'sys.admin-joined': 'Администратор бөлмөгө кирди.',
   'sys.admin-left': 'Администратор бөлмөдөн чыкты.',
-  'gh.title': 'Google аркылуу кирүү',
-  'gh.text': 'Баскычты басып, Google аккаунтуңузду тандаңыз. Анан тиркемеге кайтыңыз.',
-  'gh.back': 'Тиркемеге кайтуу',
-  'gh.done': 'Даяр! Тиркемеге кайтып жатабыз…',
-  'gh.bad': 'Кирүү шилтемеси туура эмес. Кирүүнү тиркемеден кайра баштаңыз.',
 };
 
 const en = {
@@ -698,13 +676,7 @@ const en = {
   'room.saveFailed': 'Could not save the watch. Click “Save watch” to try again.',
   'auth.title': 'Sign in to start watching',
   'auth.text': 'Watching together needs an account: it keeps your nickname and history, and lets us block troublemakers.',
-  'auth.google': 'Continue with Google',
-  'auth.or': 'or',
   'auth.email': 'Sign in or sign up with email',
-  'auth.googleWaiting': 'Finish signing in in the browser that opened, then come back here.',
-  'accErr.GOOGLE_FAILED': 'Could not sign in with Google. Please try again.',
-  'accErr.GOOGLE_EMAIL_EXISTS': 'This email is already registered with a password. Sign in with email.',
-  'accErr.GOOGLE_UNAVAILABLE': 'Google sign-in is not available here.',
   'accErr.NICKNAME_REQUIRED': 'Choose a nickname.',
   'nick.title': 'Choose a nickname',
   'nick.text': 'Others will see this nickname in rooms and chat. It is unique: no other account can take it.',
@@ -725,11 +697,6 @@ const en = {
   'sys.left': '{name} left',
   'sys.admin-joined': 'An administrator joined the room.',
   'sys.admin-left': 'The administrator left the room.',
-  'gh.title': 'Sign in with Google',
-  'gh.text': 'Press the button and choose your Google account. Then return to the app.',
-  'gh.back': 'Return to the app',
-  'gh.done': 'Done! Returning to the app…',
-  'gh.bad': 'This sign-in link is invalid. Start signing in from the app again.',
 };
 
 const dictionaries = { ky, ru, en };

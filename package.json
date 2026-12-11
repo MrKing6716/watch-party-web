@@ -16,8 +16,7 @@
     "react-native-web": "^0.21.2",
     "react-native-web-webview": "^1.0.2",
     "react-native-webview": "13.16.1",
-    "react-native-youtube-iframe": "^2.4.1",
-    "firebase": "^13.4.0"
+    "react-native-youtube-iframe": "^2.4.1"
   },
   "scripts": {
     "start": "expo start",

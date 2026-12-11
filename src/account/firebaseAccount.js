@@ -242,19 +242,6 @@ export function createFirebaseAccount(options) {
       return { status: 'signed-in', account };
     },
 
-    async signInWithGoogle(googleIdToken) {
-      if (typeof googleIdToken !== 'string' || !googleIdToken || googleIdToken.length > 8192) throw new AccountError('GOOGLE_FAILED', 'Не удалось войти через Google.');
-      const data = await auth('signInWithIdp', { postBody: 'id_token=' + encodeURIComponent(googleIdToken) + '&providerId=google.com', requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true });
-      if (data.needConfirmation) throw new AccountError('GOOGLE_EMAIL_EXISTS', 'Эта почта уже зарегистрирована с паролем. Войдите по почте.');
-      if (!data.localId || !data.idToken || !data.refreshToken) throw new AccountError('GOOGLE_FAILED', 'Не удалось войти через Google.');
-      const user = { uid: String(data.localId), idToken: String(data.idToken) };
-      if (data.isNewUser && data.displayName) await auth('update', { idToken: user.idToken, deleteAttribute: ['DISPLAY_NAME'], returnSecureToken: false });
-      const nickname = data.isNewUser ? '' : await ownNickname(user, (await lookupProfile(user.idToken)).nickname);
-      const account = { uid: user.uid, email: String(data.email || ''), nickname };
-      await saveSession({ ...account, refreshToken: String(data.refreshToken) }, user.idToken, Number(data.expiresIn) || 3600);
-      return { status: 'signed-in', account };
-    },
-
     async getIdToken() {
       return (await idToken()).idToken;
     },

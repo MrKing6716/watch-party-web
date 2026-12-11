@@ -261,32 +261,3 @@ test('a nickname set before uniqueness existed is reserved on the next profile r
   assert.equal(db.get('legacy name'), 'u1');
   assert.equal(await createFirebaseAccount({ apiKey: 'k', projectId: 'p', endpoints, store: memoryStore(), fetch: fake.fetch }).isNameTaken('LEGACY name'), true);
 });
-
-test('Google sign-in: a new account starts without a nickname, a returning one keeps its reserved nickname', async () => {
-  const { db, routes } = nicknameDb({ kinoman: 'g1' });
-  let newUser = true;
-  const updates = [];
-  const fake = fakeFirebase([
-    ...routes,
-    ['accounts:signInWithIdp', call => { assert.match(call.body.postBody, /^id_token=google-token&providerId=google\.com$/); return json(200, { localId: 'g1', email: 'g@gmail.com', displayName: newUser ? 'Real Name' : 'Kinoman', idToken: 'gid', refreshToken: 'gr', expiresIn: '3600', isNewUser: newUser }); }],
-    ['accounts:update', call => { updates.push(call.body); return json(200, {}); }],
-    ['accounts:lookup', () => json(200, { users: [{ emailVerified: true, displayName: newUser ? undefined : 'Kinoman' }] })],
-  ]);
-  const { api, store } = make(fake);
-  assert.deepEqual(await api.signInWithGoogle('google-token'), { status: 'signed-in', account: { uid: 'g1', email: 'g@gmail.com', nickname: '' } });
-  assert.deepEqual(updates[0].deleteAttribute, ['DISPLAY_NAME']);
-  assert.equal(JSON.parse(store.peek()).refreshToken, 'gr');
-  assert.equal(await api.getIdToken(), 'gid');
-  newUser = false;
-  assert.equal((await api.signInWithGoogle('google-token')).account.nickname, 'Kinoman');
-  assert.equal(updates.length, 1);
-  assert.equal(db.get('kinoman'), 'g1');
-});
-
-test('Google sign-in refuses an email that already has a password account, and empty tokens', async () => {
-  const fake = fakeFirebase([['accounts:signInWithIdp', () => json(200, { needConfirmation: true, email: 'a@example.org' })]]);
-  const { api, store } = make(fake);
-  await assert.rejects(api.signInWithGoogle('google-token'), { code: 'GOOGLE_EMAIL_EXISTS' });
-  await assert.rejects(api.signInWithGoogle(''), { code: 'GOOGLE_FAILED' });
-  assert.equal(store.peek(), null);
-});
