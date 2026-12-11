@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import LobbyScreen from './src/screens/LobbyScreen';
 import RoomScreen from './src/screens/RoomScreen';
@@ -18,6 +18,7 @@ export default function App() {
   const [active, setActive] = useState(null);
   const [page, setPage] = useState(pageFromPath);
   const [user, setUser] = useState(undefined);
+  const signedOut = useRef(false);
   useEffect(() => {
     const load = () => { account.current().then(found => setUser(found || null)).catch(() => setUser(null)); };
     load();
@@ -31,9 +32,17 @@ export default function App() {
   useEffect(() => { if (user === null && active) { active.relay.close(); setActive(null); } }, [user, active]);
   function navigate(next) {
     setPage(next);
-    if (location.pathname !== PATHS[next]) history.pushState(null, '', PATHS[next]);
+    const room = new URLSearchParams(location.search).get('room');
+    if (location.pathname !== PATHS[next]) history.pushState(null, '', PATHS[next] + (room ? '?room=' + encodeURIComponent(room) : ''));
     window.scrollTo(0, 0);
   }
+  useEffect(() => {
+    if (user === null) signedOut.current = true;
+    else if (user && signedOut.current) {
+      signedOut.current = false;
+      if (pageFromPath() === 'account') navigate('cinema');
+    }
+  }, [user]);
   if (isHandoff()) return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#0f1115' }}><GoogleHandoff /></SafeAreaView></SafeAreaProvider>;
   return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#0f1115' }}>
     {user === undefined ? null

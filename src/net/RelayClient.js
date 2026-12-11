@@ -1,6 +1,8 @@
 import { DEFAULT_RELAY_URL } from './config';
 import { account } from '../account/AccountApi';
 
+const LEGACY_WAIT_MS = 2500;
+
 export const relayError = (message) => Object.assign(new Error(message.message || 'connect-failed'), { code: message.code ? 'relay.' + message.code : message.type === 'moderation' ? 'mod.' + message.action : undefined });
 
 export class RelayClient {
@@ -10,6 +12,8 @@ export class RelayClient {
   stopped = false;
   renewal = null;
   refreshing = false;
+  isAdmin = false;
+  legacy = false;
 
   async connect(options = {}) {
     this.stopped = false;
@@ -29,8 +33,9 @@ export class RelayClient {
       const ws = new WebSocket(DEFAULT_RELAY_URL);
       this.ws = ws;
       let settled = false;
+      let legacyTimer = null;
       let timer = setTimeout(() => fail(new Error('connect-failed')), 8000);
-      const fail = (problem) => { if (settled) return; settled = true; clearTimeout(timer); ws.close(); reject(problem); };
+      const fail = (problem) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(legacyTimer); ws.close(); reject(problem); };
       const authorize = async () => {
         if (this.refreshing || this.stopped || ws.readyState !== WebSocket.OPEN) return;
         this.refreshing = true;
@@ -42,17 +47,28 @@ export class RelayClient {
           else { this.messageListeners.forEach(listener => listener({ type: 'error', code: 'auth-invalid', message: problem?.message || '' })); ws.close(); }
         } finally { this.refreshing = false; }
       };
+      const acceptLegacy = async () => {
+        try { await provider(); } catch (problem) { fail(problem); return; }
+        if (settled || this.stopped || ws.readyState !== WebSocket.OPEN) return;
+        this.legacy = true;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
       ws.onopen = () => {
         clearTimeout(timer);
+        legacyTimer = setTimeout(() => { void acceptLegacy(); }, LEGACY_WAIT_MS);
         timer = setTimeout(() => fail(Object.assign(new Error('timeout'), { code: 'lobby.errTimeout' })), 25000);
       };
       ws.onmessage = event => {
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
-        if (message.type === 'hello') { void authorize(); return; }
+        if (message.type === 'hello') { clearTimeout(legacyTimer); void authorize(); return; }
         if (message.type === 'authorized') {
           this.isAdmin = message.isAdmin === true;
-          if (!settled) { settled = true; clearTimeout(timer); this.renewal = setInterval(() => { void authorize(); }, 25000); resolve(); }
+          this.legacy = false;
+          if (!this.renewal) this.renewal = setInterval(() => { void authorize(); }, 25000);
+          if (!settled) { settled = true; clearTimeout(timer); resolve(); }
           return;
         }
         if (!settled && (message.type === 'error' || message.type === 'moderation')) { fail(relayError(message)); return; }
@@ -61,6 +77,7 @@ export class RelayClient {
       ws.onerror = () => fail(new Error('connect-failed'));
       ws.onclose = () => {
         clearTimeout(timer);
+        clearTimeout(legacyTimer);
         if (this.renewal) clearInterval(this.renewal);
         this.renewal = null;
         if (!settled) { settled = true; reject(new Error('connect-failed')); }

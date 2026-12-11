@@ -20,7 +20,7 @@ export async function googleIdTokenByPopup() {
   try { result = await signInWithPopup(instance, provider); }
   catch (problem) {
     if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(problem?.code)) return null;
-    throw new AccountError('GOOGLE_FAILED');
+    throw new AccountError(['auth/operation-not-allowed', 'auth/configuration-not-found'].includes(problem?.code) ? 'GOOGLE_UNAVAILABLE' : 'GOOGLE_FAILED');
   }
   const idToken = GoogleAuthProvider.credentialFromResult(result)?.idToken;
   await signOut(instance).catch(() => {});
